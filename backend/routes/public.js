@@ -1,7 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const pool = require('../db');
-const { sign, requireUser, cookieOptions } = require('../middleware/auth');
+const { sign, requireUser } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -12,7 +12,7 @@ const loginLimiter = rateLimit({
   max: 15,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
+  message: { error: 'Trop de tentatives. RÃ©essayez dans quelques minutes.' },
 });
 
 const commandLimiter = rateLimit({
@@ -20,7 +20,7 @@ const commandLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Trop de commandes envoyées. Patientez une minute.' },
+  message: { error: 'Trop de commandes envoyÃ©es. Patientez une minute.' },
 });
 
 async function logAccess(user, action, status) {
@@ -30,7 +30,7 @@ async function logAccess(user, action, status) {
   );
 }
 
-// État public minimal (jamais le numéro du module ni aucun secret)
+// Ã‰tat public minimal (jamais le numÃ©ro du module ni aucun secret)
 router.get('/status', async (req, res) => {
   const { rows } = await pool.query(
     "SELECT (sim_number IS NOT NULL AND sim_number <> '') AS ready, allow_status FROM receiver_config WHERE id = 1"
@@ -51,12 +51,11 @@ router.post('/login', loginLimiter, async (req, res) => {
   if (!user) return res.status(404).json({ error: 'Identifiant inconnu.' });
 
   const token = sign({ role: 'user', sub: user.id }, '30d');
-  res.cookie('user_token', token, cookieOptions(30 * 24 * 60 * 60 * 1000));
-  res.json({ id: user.id, name: user.name, status: user.status });
+  res.json({ token, id: user.id, name: user.name, status: user.status });
 });
 
 router.post('/logout', (req, res) => {
-  res.clearCookie('user_token', { path: '/' });
+  // Rien Ã  faire cÃ´tÃ© serveur : le client se contente d'oublier son jeton.
   res.json({ ok: true });
 });
 
@@ -66,7 +65,7 @@ router.get('/me', requireUser, async (req, res) => {
   res.json({ user: rows[0] });
 });
 
-// Déclenchement de la commande : on revérifie TOUJOURS en base (jamais le
+// DÃ©clenchement de la commande : on revÃ©rifie TOUJOURS en base (jamais le
 // seul contenu du cookie) que l'utilisateur est bien actif au moment de l'appel.
 router.post('/door/command', commandLimiter, requireUser, async (req, res) => {
   const action = req.body.action === 'STATUS' ? 'STATUS' : 'CLOSE';
@@ -76,8 +75,8 @@ router.post('/door/command', commandLimiter, requireUser, async (req, res) => {
   if (!user) return res.status(401).json({ error: 'Utilisateur introuvable.' });
 
   if (user.status !== 'ACTIVE') {
-    await logAccess(user, action === 'STATUS' ? 'Demande état de la porte' : 'Fermeture de la porte', 'Refusé (suspendu)');
-    return res.status(403).json({ error: "Accès non autorisé - Contactez l'administrateur." });
+    await logAccess(user, action === 'STATUS' ? 'Demande Ã©tat de la porte' : 'Fermeture de la porte', 'RefusÃ© (suspendu)');
+    return res.status(403).json({ error: "AccÃ¨s non autorisÃ© - Contactez l'administrateur." });
   }
 
   const { rows: crows } = await pool.query(
@@ -85,20 +84,20 @@ router.post('/door/command', commandLimiter, requireUser, async (req, res) => {
   );
   const cfg = crows[0];
   if (!cfg || !cfg.sim_number) {
-    return res.status(409).json({ error: "Module récepteur non configuré - Contactez l'administrateur." });
+    return res.status(409).json({ error: "Module rÃ©cepteur non configurÃ© - Contactez l'administrateur." });
   }
   if (action === 'STATUS' && !cfg.allow_status) {
-    return res.status(403).json({ error: "Fonction état de la porte désactivée." });
+    return res.status(403).json({ error: "Fonction Ã©tat de la porte dÃ©sactivÃ©e." });
   }
 
   const command = action === 'STATUS' ? cfg.status_cmd : cfg.close_cmd;
-  const actionLabel = action === 'STATUS' ? 'Demande état de la porte' : 'Fermeture de la porte';
+  const actionLabel = action === 'STATUS' ? 'Demande Ã©tat de la porte' : 'Fermeture de la porte';
 
-  await logAccess(user, actionLabel, 'Message préparé');
+  await logAccess(user, actionLabel, 'Message prÃ©parÃ©');
 
-  // Le numéro n'est transmis qu'à un utilisateur authentifié et actif, au
-  // moment précis de l'action (nécessaire pour construire le SMS depuis son
-  // téléphone), et chaque remise est journalisée côté serveur.
+  // Le numÃ©ro n'est transmis qu'Ã  un utilisateur authentifiÃ© et actif, au
+  // moment prÃ©cis de l'action (nÃ©cessaire pour construire le SMS depuis son
+  // tÃ©lÃ©phone), et chaque remise est journalisÃ©e cÃ´tÃ© serveur.
   res.json({ phone: cfg.sim_number, command, actionLabel });
 });
 
