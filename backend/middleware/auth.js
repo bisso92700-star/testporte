@@ -8,45 +8,42 @@ function verify(token) {
   return jwt.verify(token, process.env.JWT_SECRET);
 }
 
-// Options de cookie communes : httpOnly (inaccessible en JS), secure (HTTPS
-// uniquement), sameSite=none (nécessaire car frontend et backend sont sur
-// des origines différentes). Fonctionne car Render fournit HTTPS gratuitement.
-function cookieOptions(maxAgeMs) {
-  return {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    path: '/',
-    maxAge: maxAgeMs,
-  };
+// Authentification par en-tÃªte "Authorization: Bearer <token>" plutÃ´t que par
+// cookie : les cookies posÃ©s par un domaine diffÃ©rent de celui du frontend
+// (cas ici : GitHub Pages + Render) sont considÃ©rÃ©s "tiers" par de nombreux
+// navigateurs (Safari/iOS en tÃªte) et bloquÃ©s silencieusement. Un en-tÃªte
+// explicite ne dÃ©pend d'aucune politique de cookies tiers.
+function getBearerToken(req) {
+  const header = req.headers.authorization || '';
+  const [scheme, token] = header.split(' ');
+  if (scheme !== 'Bearer' || !token) return null;
+  return token;
 }
 
 function requireAdmin(req, res, next) {
   try {
-    const token = req.cookies.admin_token;
-    if (!token) return res.status(401).json({ error: 'Non authentifié.' });
+    const token = getBearerToken(req);
+    if (!token) return res.status(401).json({ error: 'Non authentifiÃ©.' });
     const payload = verify(token);
-    if (payload.role !== 'admin') throw new Error('rôle invalide');
+    if (payload.role !== 'admin') throw new Error('rÃ´le invalide');
     req.admin = payload;
     next();
   } catch (e) {
-    res.clearCookie('admin_token', { path: '/' });
-    return res.status(401).json({ error: 'Session administrateur invalide ou expirée.' });
+    return res.status(401).json({ error: 'Session administrateur invalide ou expirÃ©e.' });
   }
 }
 
 function requireUser(req, res, next) {
   try {
-    const token = req.cookies.user_token;
-    if (!token) return res.status(401).json({ error: 'Non identifié.' });
+    const token = getBearerToken(req);
+    if (!token) return res.status(401).json({ error: 'Non identifiÃ©.' });
     const payload = verify(token);
-    if (payload.role !== 'user') throw new Error('rôle invalide');
+    if (payload.role !== 'user') throw new Error('rÃ´le invalide');
     req.userId = payload.sub;
     next();
   } catch (e) {
-    res.clearCookie('user_token', { path: '/' });
-    return res.status(401).json({ error: 'Session utilisateur invalide ou expirée.' });
+    return res.status(401).json({ error: 'Session utilisateur invalide ou expirÃ©e.' });
   }
 }
 
-module.exports = { sign, verify, requireAdmin, requireUser, cookieOptions };
+module.exports = { sign, verify, requireAdmin, requireUser };
