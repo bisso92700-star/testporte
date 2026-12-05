@@ -2,7 +2,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
-const { sign, requireAdmin, cookieOptions } = require('../middleware/auth');
+const { sign, requireAdmin } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -11,7 +11,7 @@ const adminLoginLimiter = rateLimit({
   max: 8,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Trop de tentatives. Réessayez plus tard.' },
+  message: { error: 'Trop de tentatives. RÃ©essayez plus tard.' },
 });
 
 router.post('/login', adminLoginLimiter, async (req, res) => {
@@ -19,30 +19,29 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
   const { rows } = await pool.query('SELECT pin_hash FROM admins WHERE id = 1');
   const admin = rows[0];
   if (!admin) {
-    return res.status(500).json({ error: "Compte administrateur non initialisé (vérifiez ADMIN_INITIAL_PIN au démarrage)." });
+    return res.status(500).json({ error: "Compte administrateur non initialisÃ© (vÃ©rifiez ADMIN_INITIAL_PIN au dÃ©marrage)." });
   }
 
   const ok = await bcrypt.compare(pin, admin.pin_hash);
   if (!ok) return res.status(401).json({ error: 'Code PIN administrateur incorrect.' });
 
   const token = sign({ role: 'admin' }, '2h');
-  res.cookie('admin_token', token, cookieOptions(2 * 60 * 60 * 1000));
-  res.json({ ok: true });
+  res.json({ token });
 });
 
 router.post('/logout', (req, res) => {
-  res.clearCookie('admin_token', { path: '/' });
+  // Rien Ã  faire cÃ´tÃ© serveur : le client se contente d'oublier son jeton.
   res.json({ ok: true });
 });
 
-// Tout ce qui suit nécessite une session admin valide
+// Tout ce qui suit nÃ©cessite une session admin valide
 router.use(requireAdmin);
 
 router.put('/pin', async (req, res) => {
   const currentPin = String(req.body.currentPin || '');
   const newPin = String(req.body.newPin || '');
   if (newPin.length < 4) {
-    return res.status(400).json({ error: 'Le nouveau PIN doit faire au moins 4 caractères.' });
+    return res.status(400).json({ error: 'Le nouveau PIN doit faire au moins 4 caractÃ¨res.' });
   }
 
   const { rows } = await pool.query('SELECT pin_hash FROM admins WHERE id = 1');
@@ -73,7 +72,7 @@ router.post('/users', async (req, res) => {
     );
     res.status(201).json({ user: rows[0] });
   } catch (e) {
-    if (e.code === '23505') return res.status(409).json({ error: 'Cet identifiant est déjà attribué.' });
+    if (e.code === '23505') return res.status(409).json({ error: 'Cet identifiant est dÃ©jÃ  attribuÃ©.' });
     throw e;
   }
 });
@@ -96,8 +95,8 @@ router.delete('/users/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-// --- Configuration du récepteur ---
-// Le numéro n'est jamais renvoyé ici : seulement s'il est configuré ou non.
+// --- Configuration du rÃ©cepteur ---
+// Le numÃ©ro n'est jamais renvoyÃ© ici : seulement s'il est configurÃ© ou non.
 router.get('/receiver-config', async (req, res) => {
   const { rows } = await pool.query(
     "SELECT (sim_number IS NOT NULL AND sim_number <> '') AS sim_configured, close_cmd_preset, close_cmd, status_cmd, allow_status FROM receiver_config WHERE id = 1"
@@ -105,7 +104,7 @@ router.get('/receiver-config', async (req, res) => {
   res.json({ config: rows[0] });
 });
 
-// Révélation ponctuelle du numéro, protégée par une ré-authentification PIN.
+// RÃ©vÃ©lation ponctuelle du numÃ©ro, protÃ©gÃ©e par une rÃ©-authentification PIN.
 router.post('/receiver-config/reveal', async (req, res) => {
   const pin = String(req.body.currentPin || '');
   const { rows: arows } = await pool.query('SELECT pin_hash FROM admins WHERE id = 1');
@@ -128,7 +127,7 @@ router.put('/receiver-config', async (req, res) => {
       [simNumber, closeCmdPreset || null, closeCmd, statusCmd || '#PWD1234#STATUS?', Boolean(allowStatus)]
     );
   } else {
-    // Champ laissé vide : on ne touche pas au numéro déjà enregistré.
+    // Champ laissÃ© vide : on ne touche pas au numÃ©ro dÃ©jÃ  enregistrÃ©.
     await pool.query(
       `UPDATE receiver_config
        SET close_cmd_preset = $1, close_cmd = $2, status_cmd = $3, allow_status = $4, updated_at = now()
@@ -139,7 +138,7 @@ router.put('/receiver-config', async (req, res) => {
   res.json({ ok: true });
 });
 
-// --- Journal d'accès ---
+// --- Journal d'accÃ¨s ---
 router.get('/logs', async (req, res) => {
   const { rows } = await pool.query(
     'SELECT id, user_name, user_code, action, status, created_at FROM access_logs ORDER BY created_at DESC LIMIT 200'
