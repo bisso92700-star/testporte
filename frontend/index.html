@@ -54,6 +54,17 @@
         }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Bandeau de communication défilant (droite -> gauche) */
+        @keyframes marquee-scroll {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+        .marquee-anim {
+            animation-name: marquee-scroll;
+            animation-timing-function: linear;
+            animation-iteration-count: infinite;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between bg-slate-950 text-slate-100 antialiased selection:bg-cyan-500 selection:text-white">
@@ -124,6 +135,14 @@
                     <button onclick="logoutUser()" title="Changer d'utilisateur" class="text-xs text-slate-400 hover:text-white px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700/80 transition">
                         Changer
                     </button>
+                </div>
+            </div>
+
+            <!-- Bandeau de communication (défilant, rouge) : visible selon la
+                 validité et le ciblage définis dans l'administration. -->
+            <div id="comm-banner" class="hidden rounded-2xl overflow-hidden bg-rose-950/70 border border-rose-500/40 py-2.5">
+                <div class="whitespace-nowrap overflow-hidden">
+                    <span id="comm-banner-text" class="inline-block marquee-anim text-rose-300 font-bold text-sm uppercase tracking-wide"></span>
                 </div>
             </div>
 
@@ -246,15 +265,18 @@
                 </button>
             </div>
 
-            <div class="grid grid-cols-3 gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
-                <button onclick="switchAdminSubTab('users')" id="admin-tab-users" class="py-2 px-2 rounded-lg text-xs font-semibold bg-cyan-600 text-white transition flex items-center justify-center gap-1.5">
+            <div class="grid grid-cols-4 gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
+                <button onclick="switchAdminSubTab('users')" id="admin-tab-users" class="py-2 px-1.5 rounded-lg text-[11px] font-semibold bg-cyan-600 text-white transition flex items-center justify-center gap-1">
                     <i data-lucide="users" class="w-3.5 h-3.5"></i><span>Utilisateurs</span>
                 </button>
-                <button onclick="switchAdminSubTab('receiver')" id="admin-tab-receiver" class="py-2 px-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5">
+                <button onclick="switchAdminSubTab('receiver')" id="admin-tab-receiver" class="py-2 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1">
                     <i data-lucide="settings-2" class="w-3.5 h-3.5"></i><span>Récepteurs</span>
                 </button>
-                <button onclick="switchAdminSubTab('logs')" id="admin-tab-logs" class="py-2 px-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5">
+                <button onclick="switchAdminSubTab('logs')" id="admin-tab-logs" class="py-2 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1">
                     <i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i><span>Journal</span>
+                </button>
+                <button onclick="switchAdminSubTab('comm')" id="admin-tab-comm" class="py-2 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1">
+                    <i data-lucide="megaphone" class="w-3.5 h-3.5"></i><span>Communication</span>
                 </button>
             </div>
 
@@ -381,6 +403,53 @@
                 <div id="admin-logs-list" class="space-y-2.5 max-h-[55vh] overflow-y-auto no-scrollbar"></div>
             </div>
 
+            <!-- SOUS-SECTION D : COMMUNICATION -->
+            <div id="admin-sub-comm" class="hidden space-y-4 pb-6">
+                <form onsubmit="addCommMessage(event)" class="glass-panel rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Nouveau Message</span>
+                        <span class="text-[11px] text-slate-400" id="comm-count-label">0 message</span>
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-[11px] text-slate-400">Message (500 caractères max.) *</label>
+                            <span id="new-comm-counter" class="text-[11px] text-slate-500">0/500</span>
+                        </div>
+                        <textarea id="new-comm-text" maxlength="500" rows="3" required
+                            oninput="document.getElementById('new-comm-counter').textContent = this.value.length + '/500'"
+                            placeholder="Ex: Maintenance du portail prévue ce soir de 22h à 23h."
+                            class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"></textarea>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Début de validité *</label>
+                            <input type="datetime-local" id="new-comm-start" required
+                                class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Fin de validité *</label>
+                            <input type="datetime-local" id="new-comm-end" required
+                                class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-1.5 text-[11px] text-slate-300">
+                        <input type="checkbox" id="new-comm-alwaysvisible" onchange="document.getElementById('new-comm-users-list').classList.toggle('hidden', this.checked)">
+                        <span>Visible même déconnecté (affiché à tous, sans connexion)</span>
+                    </label>
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Utilisateurs destinataires (si la case ci-dessus n'est pas cochée)</label>
+                        <div id="new-comm-users-list" class="flex flex-wrap gap-1.5">
+                            <span class="text-[11px] text-slate-500">Aucun utilisateur créé pour le moment.</span>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-tactile w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20">
+                        <i data-lucide="megaphone" class="w-3.5 h-3.5"></i><span>Publier le message</span>
+                    </button>
+                </form>
+
+                <div id="admin-comm-list" class="space-y-3"></div>
+            </div>
+
         </section>
 
     </div>
@@ -446,12 +515,17 @@
         let isAdminAuthenticated = false;
         let cachedUsers = [];
         let cachedReceivers = [];       // vue admin : tous les récepteurs (avec leurs trames)
+        let cachedCommMessages = [];    // vue admin : tous les messages de communication
 
         document.addEventListener('DOMContentLoaded', async () => {
             lucide.createIcons();
             await refreshCurrentUser();
             if (currentUser) await refreshMyReceivers();
             refreshUserView();
+            await refreshCommMessages();
+            // Les messages peuvent entrer/sortir de leur fenêtre de validité
+            // pendant que la page reste ouverte : on revérifie périodiquement.
+            setInterval(refreshCommMessages, 60000);
         });
 
         // --- Jetons de session (stockés localement, envoyés en en-tête) ---
@@ -533,6 +607,7 @@
                 selectedReceiverId = '';
                 await refreshMyReceivers();
                 refreshUserView();
+                await refreshCommMessages(); // l'audience ciblée change avec la connexion
                 if (currentUser.status === 'ACTIVE') {
                     showToast(`Bienvenue ${currentUser.name}`, 'success');
                 } else {
@@ -550,7 +625,36 @@
             myReceivers = [];
             selectedReceiverId = '';
             refreshUserView();
+            await refreshCommMessages();
             showToast('Session utilisateur fermée.', 'info');
+        }
+
+        // --- BANDEAU DE COMMUNICATION (page publique) ---
+        async function refreshCommMessages() {
+            const banner = document.getElementById('comm-banner');
+            const textEl = document.getElementById('comm-banner-text');
+            try {
+                const data = await api('/comm-messages/active');
+                if (!data.messages || data.messages.length === 0) {
+                    banner.classList.add('hidden');
+                    textEl.textContent = '';
+                    textEl.style.animation = 'none';
+                    return;
+                }
+                const combined = data.messages.join('   •   ');
+                textEl.textContent = combined;
+                // Vitesse proportionnelle à la longueur pour un défilement
+                // à allure constante, quel que soit le nombre de messages.
+                const duration = Math.max(12, Math.min(45, combined.length * 0.18));
+                textEl.style.animation = 'none';
+                // Force un reflow pour redémarrer l'animation avec la nouvelle durée
+                void textEl.offsetWidth;
+                textEl.style.animation = `marquee-scroll ${duration}s linear infinite`;
+                banner.classList.remove('hidden');
+            } catch (e) {
+                // Non bloquant : en cas d'erreur réseau, on masque simplement le bandeau.
+                banner.classList.add('hidden');
+            }
         }
 
         function onReceiverSelectionChange() {
@@ -802,26 +906,28 @@
 
         function switchAdminSubTab(subTab) {
             if (!isAdminAuthenticated) return;
-            ['users', 'receiver', 'logs'].forEach(tab => {
+            ['users', 'receiver', 'logs', 'comm'].forEach(tab => {
                 const section = document.getElementById(`admin-sub-${tab}`);
                 const btn = document.getElementById(`admin-tab-${tab}`);
                 if (tab === subTab) {
                     section.classList.remove('hidden');
-                    btn.className = 'py-2 px-2 rounded-lg text-xs font-semibold bg-cyan-600 text-white transition flex items-center justify-center gap-1.5';
+                    btn.className = 'py-2 px-1.5 rounded-lg text-[11px] font-semibold bg-cyan-600 text-white transition flex items-center justify-center gap-1';
                 } else {
                     section.classList.add('hidden');
-                    btn.className = 'py-2 px-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5';
+                    btn.className = 'py-2 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1';
                 }
             });
             if (subTab === 'logs') renderAdminLogs();
             if (subTab === 'users') renderAdminUsers();
             if (subTab === 'receiver') renderAdminReceivers();
+            if (subTab === 'comm') renderAdminComm();
         }
 
         async function refreshAdminPanel() {
             await renderAdminReceivers();
             await renderAdminUsers();
             await renderAdminLogs();
+            await renderAdminComm();
         }
 
         // ============================================================
@@ -1368,6 +1474,213 @@
             } catch (e) {
                 showToast('Erreur lors de la suppression du journal.', 'error');
             }
+        }
+
+        // ============================================================
+        // COMMUNICATION (admin)
+        // ============================================================
+
+        function toDatetimeLocalValue(date) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        }
+
+        function renderNewCommUserCheckboxes() {
+            const container = document.getElementById('new-comm-users-list');
+            if (cachedUsers.length === 0) {
+                container.innerHTML = '<span class="text-[11px] text-slate-500">Aucun utilisateur créé pour le moment.</span>';
+                return;
+            }
+            container.innerHTML = cachedUsers.map(u => `
+                <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200 cursor-pointer">
+                    <input type="checkbox" class="new-comm-user-checkbox" value="${u.id}">
+                    <span>${escapeHtml(u.name)}</span>
+                </label>
+            `).join('');
+        }
+
+        async function addCommMessage(event) {
+            event.preventDefault();
+            const message = document.getElementById('new-comm-text').value.trim();
+            const startsAt = document.getElementById('new-comm-start').value;
+            const endsAt = document.getElementById('new-comm-end').value;
+            const visibleWhenLoggedOut = document.getElementById('new-comm-alwaysvisible').checked;
+            const userIds = Array.from(document.querySelectorAll('.new-comm-user-checkbox:checked')).map(cb => cb.value);
+
+            if (!message || !startsAt || !endsAt) return;
+            if (new Date(endsAt) <= new Date(startsAt)) {
+                showToast('La date de fin doit être après la date de début.', 'error');
+                return;
+            }
+
+            try {
+                await api('/admin/comm-messages', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        message,
+                        startsAt: new Date(startsAt).toISOString(),
+                        endsAt: new Date(endsAt).toISOString(),
+                        visibleWhenLoggedOut,
+                        userIds,
+                    }),
+                });
+                document.getElementById('new-comm-text').value = '';
+                document.getElementById('new-comm-counter').textContent = '0/500';
+                document.getElementById('new-comm-start').value = '';
+                document.getElementById('new-comm-end').value = '';
+                document.getElementById('new-comm-alwaysvisible').checked = false;
+                document.getElementById('new-comm-users-list').classList.remove('hidden');
+                document.querySelectorAll('.new-comm-user-checkbox').forEach(cb => cb.checked = false);
+                await renderAdminComm();
+                showToast('Message publié.', 'success');
+            } catch (e) {
+                showToast(e.data?.error || 'Erreur lors de la publication.', 'error');
+            }
+        }
+
+        function toggleCommEditor(id) {
+            const el = document.getElementById(`comm-edit-${id}`);
+            if (el) el.classList.toggle('hidden');
+        }
+
+        function toggleCommUserCheckboxVisibility(id) {
+            const checkbox = document.getElementById(`comm-edit-alwaysvisible-${id}`);
+            const list = document.getElementById(`comm-edit-users-${id}`);
+            if (list && checkbox) list.classList.toggle('hidden', checkbox.checked);
+        }
+
+        async function saveCommMessage(id) {
+            const message = document.getElementById(`comm-edit-text-${id}`).value.trim();
+            const startsAt = document.getElementById(`comm-edit-start-${id}`).value;
+            const endsAt = document.getElementById(`comm-edit-end-${id}`).value;
+            const visibleWhenLoggedOut = document.getElementById(`comm-edit-alwaysvisible-${id}`).checked;
+            const userIds = Array.from(document.querySelectorAll(`.comm-user-checkbox-${id}:checked`)).map(cb => cb.value);
+
+            if (!message) { showToast('Le message ne peut pas être vide.', 'warning'); return; }
+            if (new Date(endsAt) <= new Date(startsAt)) {
+                showToast('La date de fin doit être après la date de début.', 'error');
+                return;
+            }
+
+            try {
+                await api(`/admin/comm-messages/${id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({
+                        message,
+                        startsAt: new Date(startsAt).toISOString(),
+                        endsAt: new Date(endsAt).toISOString(),
+                        visibleWhenLoggedOut,
+                        userIds,
+                    }),
+                });
+                await renderAdminComm();
+                showToast('Message mis à jour.', 'success');
+            } catch (e) {
+                showToast(e.data?.error || 'Erreur lors de la mise à jour.', 'error');
+            }
+        }
+
+        async function deleteCommMessage(id) {
+            try {
+                await api(`/admin/comm-messages/${id}`, { method: 'DELETE' });
+                await renderAdminComm();
+                showToast('Message supprimé.', 'info');
+            } catch (e) {
+                showToast('Erreur lors de la suppression.', 'error');
+            }
+        }
+
+        async function renderAdminComm() {
+            const container = document.getElementById('admin-comm-list');
+            const countLabel = document.getElementById('comm-count-label');
+            try {
+                const data = await api('/admin/comm-messages');
+                cachedCommMessages = data.messages;
+            } catch (e) {
+                if (!handleAdminAuthError(e)) showToast('Impossible de charger les messages.', 'error');
+                return;
+            }
+
+            renderNewCommUserCheckboxes();
+            countLabel.textContent = `${cachedCommMessages.length} message${cachedCommMessages.length > 1 ? 's' : ''}`;
+
+            if (cachedCommMessages.length === 0) {
+                container.innerHTML = `
+                    <div class="glass-panel rounded-2xl p-6 text-center space-y-1.5">
+                        <i data-lucide="megaphone" class="w-7 h-7 text-slate-600 mx-auto"></i>
+                        <p class="text-xs font-medium text-slate-400">Aucun message de communication</p>
+                        <p class="text-[11px] text-slate-500">Publiez-en un ci-dessus.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            const now = new Date();
+            container.innerHTML = cachedCommMessages.map(m => {
+                const starts = new Date(m.starts_at);
+                const ends = new Date(m.ends_at);
+                const isLive = now >= starts && now <= ends;
+                const audience = m.visible_when_logged_out
+                    ? 'Tous (même déconnecté)'
+                    : (m.users.length > 0 ? m.users.map(u => escapeHtml(u.name)).join(', ') : 'Aucun utilisateur sélectionné');
+
+                const userCheckboxes = cachedUsers.map(u => {
+                    const checked = m.users.some(mu => mu.id === u.id) ? 'checked' : '';
+                    return `
+                        <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-200 cursor-pointer">
+                            <input type="checkbox" class="comm-user-checkbox-${m.id}" value="${u.id}" ${checked}>
+                            <span>${escapeHtml(u.name)}</span>
+                        </label>
+                    `;
+                }).join('') || '<span class="text-[11px] text-slate-500">Aucun utilisateur créé.</span>';
+
+                return `
+                <div class="glass-panel rounded-xl p-3.5 space-y-2.5 border ${isLive ? 'border-rose-500/40' : 'border-slate-700/70'}">
+                    <div class="flex items-start justify-between gap-2">
+                        <p class="text-xs text-white flex-1 break-words">${escapeHtml(m.message)}</p>
+                        ${isLive ? '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30 whitespace-nowrap shrink-0">En direct</span>' : ''}
+                    </div>
+                    <div class="text-[11px] text-slate-400">
+                        Du ${starts.toLocaleString('fr-FR')} au ${ends.toLocaleString('fr-FR')}
+                    </div>
+                    <div class="text-[11px] text-cyan-300">Destinataires : ${audience}</div>
+
+                    <button type="button" onclick="toggleCommEditor('${m.id}')" class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                        Modifier
+                    </button>
+
+                    <div id="comm-edit-${m.id}" class="hidden space-y-2 pt-2 border-t border-slate-800/80">
+                        <textarea id="comm-edit-text-${m.id}" maxlength="500" rows="2" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">${escapeHtml(m.message)}</textarea>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Début</label>
+                                <input type="datetime-local" id="comm-edit-start-${m.id}" value="${toDatetimeLocalValue(starts)}" class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Fin</label>
+                                <input type="datetime-local" id="comm-edit-end-${m.id}" value="${toDatetimeLocalValue(ends)}" class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white">
+                            </div>
+                        </div>
+                        <label class="flex items-center gap-1.5 text-[11px] text-slate-300">
+                            <input type="checkbox" id="comm-edit-alwaysvisible-${m.id}" onchange="toggleCommUserCheckboxVisibility('${m.id}')" ${m.visible_when_logged_out ? 'checked' : ''}>
+                            <span>Visible même déconnecté</span>
+                        </label>
+                        <div id="comm-edit-users-${m.id}" class="flex flex-wrap gap-1.5 ${m.visible_when_logged_out ? 'hidden' : ''}">${userCheckboxes}</div>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="saveCommMessage('${m.id}')" class="flex-1 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-semibold">
+                                Enregistrer
+                            </button>
+                            <button type="button" onclick="deleteCommMessage('${m.id}')" class="py-1.5 px-3 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 text-[11px] font-medium">
+                                Supprimer
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
         }
 
         // --- UTILITAIRES ---
