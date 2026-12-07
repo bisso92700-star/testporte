@@ -381,6 +381,152 @@ router.delete('/receivers/:id/frames/:frameId', asyncHandler(async (req, res) =>
 // Journal d'accès
 // ============================================================
 
+// ============================================================
+// Messages de communication (bandeau sur la page publique)
+// ============================================================
+
+const MAX_COMM_MESSAGE_LENGTH = 500;
+
+function isValidDateRange(startsAt, endsAt) {
+  const start = new Date(startsAt);
+  const end = new Date(endsAt);
+  return !isNaN(start.getTime()) && !isNaN(end.getTime()) && end > start;
+}
+
+router.get('/comm-messages', asyncHandler(async (req, res) => {
+  const { rows } = await pool.query(`
+    SELECT m.id, m.message, m.starts_at, m.ends_at, m.visible_when_logged_out,
+           COALESCE(
+             json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name)
+             FILTER (WHERE u.id IS NOT NULL), '[]'
+           ) AS users
+    FROM comm_messages m
+    LEFT JOIN comm_message_users cmu ON cmu.message_id = m.id
+    LEFT JOIN users u ON u.id = cmu.user_id
+    GROUP BY m.id
+    ORDER BY m.starts_at DESC
+  `);
+  res.json({ messages: rows });
+}));
+
+router.post('/comm-messages', asyncHandler(async (req, res) => {
+  const message = String(req.body.message || '').trim();
+  const startsAt = req.body.startsAt;
+  const endsAt = req.body.endsAt;
+  const visibleWhenLoggedOut = Boolean(req.body.visibleWhenLoggedOut);
+  const userIds = Array.isArray(req.body.userIds) ? req.body.userIds : [];
+
+  if (!message) return res.status(400).json({ error: 'Le message est requis.' });
+  if (message.length > MAX_COMM_MESSAGE_LENGTH) {
+    return res.status(400).json({ error: `Le message ne doit pas dépasser ${MAX_COMM_MESSAGE_LENGTH} caractères.` });
+  }
+  if (!startsAt || !endsAt || !isValidDateRange(startsAt, endsAt)) {
+    return res.status(400).json({ error: 'Dates de validité invalides (la fin doit être après le début).' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `INSERT INTO comm_messages (message, starts_at, ends_at, visible_when_logged_out)
+       VALUES ($1,$2,$3,$4)
+       RETURNING id, message, starts_at, ends_at, visible_when_logged_out`,
+      [message, startsAt, endsAt, visibleWhenLoggedOut]
+    );
+    const row = rows[0];
+    for (const uid of userIds) {
+      await client.query(
+        'INSERT INTO comm_message_users (message_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+        [row.id, uid]
+      );
+    }
+    await client.query('COMMIT');
+    res.status(201).json({ message: row });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+router.patch('/comm-messages/:id', asyncHandler(async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const fields = [];
+    const values = [];
+    let i = 1;
+
+    if (req.body.message !== undefined) {
+      const message = String(req.body.message).trim();
+      if (!message) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Le message est requis.' }); }
+      if (message.length > MAX_COMM_MESSAGE_LENGTH) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: `Le message ne doit pas dépasser ${MAX_COMM_MESSAGE_LENGTH} caractères.` });
+      }
+      fields.push(`message = $${i++}`);
+      values.push(message);
+    }
+    if (req.body.startsAt !== undefined) { fields.push(`starts_at = $${i++}`); values.push(req.body.startsAt); }
+    if (req.body.endsAt !== undefined) { fields.push(`ends_at = $${i++}`); values.push(req.body.endsAt); }
+    if (req.body.visibleWhenLoggedOut !== undefined) {
+      fields.push(`visible_when_logged_out = $${i++}`);
+      values.push(Boolean(req.body.visibleWhenLoggedOut));
+    }
+
+    let row;
+    if (fields.length) {
+      fields.push('updated_at = now()');
+      values.push(req.params.id);
+      const { rows } = await client.query(
+        `UPDATE comm_messages SET ${fields.join(', ')} WHERE id = $${i} RETURNING id, message, starts_at, ends_at, visible_when_logged_out`,
+        values
+      );
+      row = rows[0];
+    } else {
+      const { rows } = await client.query(
+        'SELECT id, message, starts_at, ends_at, visible_when_logged_out FROM comm_messages WHERE id = $1',
+        [req.params.id]
+      );
+      row = rows[0];
+    }
+
+    if (!row) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Message introuvable.' });
+    }
+    if (!isValidDateRange(row.starts_at, row.ends_at)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Dates de validité invalides (la fin doit être après le début).' });
+    }
+
+    if (Array.isArray(req.body.userIds)) {
+      await client.query('DELETE FROM comm_message_users WHERE message_id = $1', [row.id]);
+      for (const uid of req.body.userIds) {
+        await client.query(
+          'INSERT INTO comm_message_users (message_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+          [row.id, uid]
+        );
+      }
+    }
+
+    await client.query('COMMIT');
+    res.json({ message: row });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+router.delete('/comm-messages/:id', asyncHandler(async (req, res) => {
+  await pool.query('DELETE FROM comm_messages WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
+}));
+
 router.get('/logs', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(
     'SELECT id, user_name, user_code, receiver_name, action, status, created_at FROM access_logs ORDER BY created_at DESC LIMIT 200'
