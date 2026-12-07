@@ -1,52 +1,104 @@
 -- ============================================================
--- Big Trap - Schéma de base de données PostgreSQL
--- À exécuter une fois sur votre base (Supabase : SQL editor,
--- ou via psql) avant le premier démarrage du backend.
+-- Big Trap - Schéma de base de données PostgreSQL (cible, multi-récepteurs)
+-- Pour une base déjà en place avec l'ancien schéma (un seul récepteur),
+-- utilisez plutôt backend/migrations/002_multi_receivers.sql
 -- ============================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto; -- nécessaire pour gen_random_uuid()
 
 -- Compte administrateur unique (PIN stocké hashé, jamais en clair)
 CREATE TABLE IF NOT EXISTS admins (
-    id         SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-    pin_hash   TEXT NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    id            SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    pin_hash      TEXT NOT NULL,
+    -- Incrémenté à chaque changement de PIN : invalide immédiatement tous
+    -- les jetons de session émis avant ce changement (voir middleware/auth.js).
+    token_version INTEGER NOT NULL DEFAULT 1,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
--- Remarque : la ligne admins(id=1) est créée automatiquement par le backend
--- au tout premier démarrage, à partir de la variable d'environnement
--- ADMIN_INITIAL_PIN. Ne pas l'insérer ici.
 
--- Configuration du module récepteur (une seule ligne)
-CREATE TABLE IF NOT EXISTS receiver_config (
-    id               SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-    sim_number       TEXT,                           -- numéro du module GSM (sensible)
-    close_cmd_preset TEXT DEFAULT '#PWD1234#OUT1=OFF',
-    close_cmd        TEXT NOT NULL DEFAULT '#PWD1234#OUT1=OFF',
-    status_cmd       TEXT NOT NULL DEFAULT '#PWD1234#STATUS?',
-    allow_status     BOOLEAN NOT NULL DEFAULT false,
-    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+-- Un récepteur = un module GSM physique, avec son propre numéro
+CREATE TABLE IF NOT EXISTS receivers (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name         TEXT NOT NULL UNIQUE,
+    sim_number   TEXT NOT NULL,
+    status_cmd   TEXT NOT NULL DEFAULT '#PWD1234#STATUS?',
+    allow_status BOOLEAN NOT NULL DEFAULT false,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-INSERT INTO receiver_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 
--- Utilisateurs autorisés à commander la porte
+-- Trames possibles pour fermer la porte d'un récepteur donné.
+-- Une seule trame par récepteur peut être "active" (celle réellement envoyée).
+CREATE TABLE IF NOT EXISTS receiver_frames (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    receiver_id UUID NOT NULL REFERENCES receivers(id) ON DELETE CASCADE,
+    label       TEXT NOT NULL,
+    command     TEXT NOT NULL,
+    is_active   BOOLEAN NOT NULL DEFAULT false,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_receiver_frames_one_active
+    ON receiver_frames (receiver_id) WHERE is_active;
+
+-- Utilisateurs autorisés à commander une ou plusieurs portes.
+-- Le code d'accès n'est jamais stocké en clair : seule son empreinte
+-- HMAC-SHA256 (clé = variable d'environnement CODE_HASH_SECRET, voir
+-- backend/utils/codeHash.js) est conservée, avec un index unique pour une
+-- recherche directe à la connexion.
 CREATE TABLE IF NOT EXISTS users (
-    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name       TEXT NOT NULL,
-    code       TEXT NOT NULL UNIQUE,                 -- identifiant/code d'accès personnel
-    status     TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'SUSPENDED')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name          TEXT NOT NULL,
+    code_hash     TEXT NOT NULL UNIQUE,
+    status        TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'SUSPENDED')),
+    -- Incrémenté à chaque changement de statut ou de code : invalide
+    -- immédiatement toute session déjà ouverte pour cet utilisateur.
+    token_version INTEGER NOT NULL DEFAULT 1,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS idx_users_code_lower ON users (LOWER(code));
 
--- Journal d'accès (traçabilité nominative des commandes envoyées)
+-- Association many-to-many : quel utilisateur a accès à quel récepteur
+CREATE TABLE IF NOT EXISTS user_receivers (
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    receiver_id UUID NOT NULL REFERENCES receivers(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, receiver_id)
+);
+
+-- Journal d'accès (traçabilité nominative des commandes envoyées, par récepteur).
+-- user_code n'est volontairement jamais rempli (le code n'est jamais écrit
+-- en clair nulle part) ; la colonne n'existe que pour compatibilité.
 CREATE TABLE IF NOT EXISTS access_logs (
-    id         BIGSERIAL PRIMARY KEY,
-    user_id    UUID REFERENCES users(id) ON DELETE SET NULL,
-    user_name  TEXT NOT NULL,
-    user_code  TEXT NOT NULL,
-    action     TEXT NOT NULL,
-    status     TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    id            BIGSERIAL PRIMARY KEY,
+    user_id       UUID REFERENCES users(id) ON DELETE SET NULL,
+    user_name     TEXT NOT NULL,
+    user_code     TEXT,
+    receiver_id   UUID REFERENCES receivers(id) ON DELETE SET NULL,
+    receiver_name TEXT,
+    action        TEXT NOT NULL,
+    status        TEXT NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_access_logs_created_at ON access_logs (created_at DESC);
+
+-- Messages de communication affichés en bandeau défilant sur la page publique.
+CREATE TABLE IF NOT EXISTS comm_messages (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    message                 TEXT NOT NULL CHECK (char_length(message) <= 500),
+    starts_at               TIMESTAMPTZ NOT NULL,
+    ends_at                 TIMESTAMPTZ NOT NULL,
+    -- true  : affiché à tout le monde (même sans connexion) pendant la validité
+    -- false : affiché uniquement aux utilisateurs sélectionnés, et seulement
+    --         s'ils sont connectés
+    visible_when_logged_out BOOLEAN NOT NULL DEFAULT false,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (ends_at > starts_at)
+);
+CREATE INDEX IF NOT EXISTS idx_comm_messages_validity ON comm_messages (starts_at, ends_at);
+
+CREATE TABLE IF NOT EXISTS comm_message_users (
+    message_id UUID NOT NULL REFERENCES comm_messages(id) ON DELETE CASCADE,
+    user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (message_id, user_id)
+);
