@@ -927,7 +927,10 @@
             await renderAdminReceivers();
             await renderAdminUsers();
             await renderAdminLogs();
-            await renderAdminComm();
+            // L'onglet Communication n'est chargé que lorsqu'on l'ouvre
+            // (voir switchAdminSubTab) : inutile de l'interroger si l'admin
+            // reste sur un autre onglet, et ça évite un message d'erreur
+            // parasite tant que la migration 005 n'a pas été appliquée.
         }
 
         // ============================================================
