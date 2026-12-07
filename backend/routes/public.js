@@ -1,7 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const pool = require('../db');
-const { sign, requireUser } = require('../middleware/auth');
+const { sign, verify, requireUser } = require('../middleware/auth');
 const { sendSms } = require('../ovhSms');
 const asyncHandler = require('../middleware/asyncHandler');
 const { hashCode } = require('../utils/codeHash');
@@ -71,6 +71,46 @@ router.get('/me/receivers', requireUser, asyncHandler(async (req, res) => {
     [req.userId]
   );
   res.json({ receivers: rows });
+}));
+
+// Messages de communication actifs pour le bandeau de la page publique.
+// Accessible SANS connexion (les messages "visible même déconnecté" doivent
+// être vus par tout le monde) ; si un jeton utilisateur valide et non révoqué
+// est présent, on l'utilise en plus pour inclure les messages ciblés sur cet
+// utilisateur précis. Jamais d'erreur bloquante ici : un jeton absent,
+// invalide ou expiré est simplement traité comme "non connecté".
+router.get('/comm-messages/active', asyncHandler(async (req, res) => {
+  let userId = null;
+  const header = req.headers.authorization || '';
+  const [scheme, token] = header.split(' ');
+  if (scheme === 'Bearer' && token) {
+    try {
+      const payload = verify(token);
+      if (payload.role === 'user') {
+        const { rows } = await pool.query('SELECT token_version FROM users WHERE id = $1', [payload.sub]);
+        if (rows[0] && rows[0].token_version === payload.tv) {
+          userId = payload.sub;
+        }
+      }
+    } catch (e) {
+      // jeton absent / invalide / expiré : on continue en mode "non connecté"
+    }
+  }
+
+  const { rows } = await pool.query(
+    `SELECT m.message
+     FROM comm_messages m
+     WHERE now() BETWEEN m.starts_at AND m.ends_at
+       AND (
+         m.visible_when_logged_out = true
+         OR ($1::uuid IS NOT NULL AND EXISTS (
+           SELECT 1 FROM comm_message_users cmu WHERE cmu.message_id = m.id AND cmu.user_id = $1
+         ))
+       )
+     ORDER BY m.starts_at`,
+    [userId]
+  );
+  res.json({ messages: rows.map((r) => r.message) });
 }));
 
 // Déclenchement de la commande : on revérifie TOUJOURS en base (jamais le
