@@ -1,63 +1,51 @@
-const ovhPkg = require('ovh');
+// Envoi de SMS via l'API OVHcloud (service "SMS").
+// Doc utilisée : https://docs.ovhcloud.com/fr/guides/web-cloud/messaging/sms/send-sms-api-nodejs
 
-let ovhClient = null;
-let cachedServiceName = null;
+const OVH = require('ovh');
 
-function getClient() {
-  if (!ovhClient) {
-    ovhClient = ovhPkg({
-      endpoint: process.env.OVH_ENDPOINT || 'ovh-eu',
-      appKey: process.env.OVH_APP_KEY,
-      appSecret: process.env.OVH_APP_SECRET,
-      consumerKey: process.env.OVH_CONSUMER_KEY,
-    });
-  }
-  return ovhClient;
-}
+const ovh = OVH({
+  endpoint: process.env.OVH_ENDPOINT || 'ovh-eu',
+  appKey: process.env.OVH_APP_KEY,
+  appSecret: process.env.OVH_APP_SECRET,
+  consumerKey: process.env.OVH_CONSUMER_KEY,
+});
 
-function requestPromised(method, path, body) {
+function ovhRequest(method, path, body) {
   return new Promise((resolve, reject) => {
-    const callback = (err, result) => {
-      if (err) reject(err);
-      else resolve(result);
-    };
-    if (body === undefined) {
-      getClient().request(method, path, callback);
-    } else {
-      getClient().request(method, path, body, callback);
-    }
+    ovh.request(method, path, body || {}, (err, result) => {
+      if (err) return reject(err);
+      resolve(result);
+    });
   });
 }
 
-// Le nom du compte SMS (ex: "sms-xxxxxxx-1") est récupéré automatiquement
-// auprès de l'API puis mis en cache en mémoire pour éviter un appel
-// supplémentaire à chaque envoi.
+let cachedServiceName = null;
+
+// Le nom du service SMS (ex: "sms-xxxxxxx-1") n'a pas besoin d'être fourni :
+// on le récupère automatiquement depuis le compte OVHcloud, une seule fois.
 async function getServiceName() {
   if (cachedServiceName) return cachedServiceName;
-  const services = await requestPromised('GET', '/sms');
-  if (!Array.isArray(services) || services.length === 0) {
-    throw new Error('Aucun compte SMS OVHcloud trouvé pour ces identifiants.');
+  const services = await ovhRequest('GET', '/sms');
+  if (!services || !services.length) {
+    throw new Error('Aucun service SMS trouvé sur ce compte OVHcloud.');
   }
   cachedServiceName = services[0];
   return cachedServiceName;
 }
 
-// Envoie un SMS réel via l'API OVHcloud. phoneNumber doit être au format
-// international (ex: +33612345678). Lève une erreur si l'envoi échoue ou si
-// le numéro est jugé invalide par OVH.
-async function sendSms(phoneNumber, message) {
-  const serviceName = await getServiceName();
-  const result = await requestPromised('POST', `/sms/${serviceName}/jobs`, {
-    message,
-    receivers: [phoneNumber],
-    senderForResponse: false,
-  });
-
-  if (result && Array.isArray(result.invalidReceivers) && result.invalidReceivers.length > 0) {
-    throw new Error('Numéro de téléphone invalide pour l\'envoi SMS : ' + result.invalidReceivers.join(', '));
+async function sendSms(toNumber, message) {
+  if (!process.env.OVH_APP_KEY || !process.env.OVH_APP_SECRET || !process.env.OVH_CONSUMER_KEY) {
+    throw new Error("Identifiants OVHcloud manquants (variables d'environnement OVH_*).");
   }
 
-  return result;
+  const serviceName = await getServiceName();
+  return ovhRequest('POST', `/sms/${serviceName}/jobs`, {
+    message,
+    receivers: [toNumber],
+    noStopClause: true,
+    priority: 'high',
+    senderForResponse: false,
+  });
 }
 
 module.exports = { sendSms };
