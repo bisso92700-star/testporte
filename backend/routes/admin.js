@@ -4,6 +4,9 @@ const bcrypt = require('bcryptjs');
 const pool = require('../db');
 const { sign, requireAdmin } = require('../middleware/auth');
 const asyncHandler = require('../middleware/asyncHandler');
+const { hashCode } = require('../utils/codeHash');
+
+const MIN_USER_CODE_LENGTH = 6;
 
 const router = express.Router();
 
@@ -17,7 +20,7 @@ const adminLoginLimiter = rateLimit({
 
 router.post('/login', adminLoginLimiter, asyncHandler(async (req, res) => {
   const pin = String(req.body.pin || '');
-  const { rows } = await pool.query('SELECT pin_hash FROM admins WHERE id = 1');
+  const { rows } = await pool.query('SELECT pin_hash, token_version FROM admins WHERE id = 1');
   const admin = rows[0];
   if (!admin) {
     return res.status(500).json({ error: "Compte administrateur non initialisé (vérifiez ADMIN_INITIAL_PIN au démarrage)." });
@@ -26,7 +29,7 @@ router.post('/login', adminLoginLimiter, asyncHandler(async (req, res) => {
   const ok = await bcrypt.compare(pin, admin.pin_hash);
   if (!ok) return res.status(401).json({ error: 'Code PIN administrateur incorrect.' });
 
-  const token = sign({ role: 'admin' }, '2h');
+  const token = sign({ role: 'admin', tv: admin.token_version }, '2h');
   res.json({ token });
 }));
 
@@ -41,7 +44,7 @@ router.put('/pin', asyncHandler(async (req, res) => {
   const currentPin = String(req.body.currentPin || '');
   const newPin = String(req.body.newPin || '');
   if (newPin.length < 4) {
-    return res.status(400).json({ error: 'Le nouveau PIN doit faire au moins 4 caractères.' });
+    return res.status(400).json({ error: 'Le nouveau PIN doit contenir au moins 4 caractères (lettres, chiffres et caractères spéciaux autorisés).' });
   }
 
   const { rows } = await pool.query('SELECT pin_hash FROM admins WHERE id = 1');
@@ -49,7 +52,13 @@ router.put('/pin', asyncHandler(async (req, res) => {
   if (!ok) return res.status(401).json({ error: 'PIN actuel incorrect.' });
 
   const newHash = await bcrypt.hash(newPin, 12);
-  await pool.query('UPDATE admins SET pin_hash = $1, updated_at = now() WHERE id = 1', [newHash]);
+  // On incrémente token_version : tous les jetons admin émis avant ce
+  // changement (y compris la session en cours) deviennent invalides. C'est
+  // volontaire — un changement de PIN doit forcer une reconnexion partout.
+  await pool.query(
+    'UPDATE admins SET pin_hash = $1, token_version = token_version + 1, updated_at = now() WHERE id = 1',
+    [newHash]
+  );
   res.json({ ok: true });
 }));
 
@@ -59,7 +68,7 @@ router.put('/pin', asyncHandler(async (req, res) => {
 
 router.get('/users', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(`
-    SELECT u.id, u.name, u.code, u.status, u.created_at,
+    SELECT u.id, u.name, u.status, u.created_at,
            COALESCE(
              json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY r.name)
              FILTER (WHERE r.id IS NOT NULL), '[]'
@@ -79,13 +88,22 @@ router.post('/users', asyncHandler(async (req, res) => {
   const status = req.body.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
   const receiverIds = Array.isArray(req.body.receiverIds) ? req.body.receiverIds : [];
   if (!name || !code) return res.status(400).json({ error: 'Nom et code requis.' });
+  if (code.length < MIN_USER_CODE_LENGTH) {
+    return res.status(400).json({ error: `Le code doit contenir au moins ${MIN_USER_CODE_LENGTH} caractères.` });
+  }
+
+  // Le code n'est jamais stocké en clair : seul son empreinte (HMAC) est
+  // conservée. Il n'est donc plus récupérable après coup — l'administrateur
+  // doit le noter maintenant (il est encore visible dans le champ du
+  // formulaire côté interface).
+  const codeHash = hashCode(code);
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
-      'INSERT INTO users (name, code, status) VALUES ($1,$2,$3) RETURNING id, name, code, status, created_at',
-      [name, code, status]
+      'INSERT INTO users (name, code_hash, status) VALUES ($1,$2,$3) RETURNING id, name, status, created_at',
+      [name, codeHash, status]
     );
     const user = rows[0];
     for (const rid of receiverIds) {
@@ -113,6 +131,10 @@ router.patch('/users/:id', asyncHandler(async (req, res) => {
     const fields = [];
     const values = [];
     let i = 1;
+    // Un changement de statut ou de code doit invalider immédiatement toute
+    // session déjà ouverte pour cet utilisateur (voir token_version dans
+    // middleware/auth.js).
+    let bumpTokenVersion = false;
 
     if (req.body.status !== undefined) {
       if (!['ACTIVE', 'SUSPENDED'].includes(req.body.status)) {
@@ -121,6 +143,7 @@ router.patch('/users/:id', asyncHandler(async (req, res) => {
       }
       fields.push(`status = $${i++}`);
       values.push(req.body.status);
+      bumpTokenVersion = true;
     }
     if (req.body.name !== undefined) {
       const name = String(req.body.name).trim();
@@ -128,18 +151,29 @@ router.patch('/users/:id', asyncHandler(async (req, res) => {
       fields.push(`name = $${i++}`);
       values.push(name);
     }
+    if (req.body.code !== undefined) {
+      const code = String(req.body.code).trim();
+      if (code.length < MIN_USER_CODE_LENGTH) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: `Le code doit contenir au moins ${MIN_USER_CODE_LENGTH} caractères.` });
+      }
+      fields.push(`code_hash = $${i++}`);
+      values.push(hashCode(code));
+      bumpTokenVersion = true;
+    }
+    if (bumpTokenVersion) fields.push('token_version = token_version + 1');
 
     let user;
     if (fields.length) {
       fields.push('updated_at = now()');
       values.push(req.params.id);
       const { rows } = await client.query(
-        `UPDATE users SET ${fields.join(', ')} WHERE id = $${i} RETURNING id, name, code, status`,
+        `UPDATE users SET ${fields.join(', ')} WHERE id = $${i} RETURNING id, name, status`,
         values
       );
       user = rows[0];
     } else {
-      const { rows } = await client.query('SELECT id, name, code, status FROM users WHERE id = $1', [req.params.id]);
+      const { rows } = await client.query('SELECT id, name, status FROM users WHERE id = $1', [req.params.id]);
       user = rows[0];
     }
 
@@ -162,6 +196,7 @@ router.patch('/users/:id', asyncHandler(async (req, res) => {
     res.json({ user });
   } catch (e) {
     await client.query('ROLLBACK');
+    if (e.code === '23505') return res.status(409).json({ error: 'Ce code est déjà attribué à un autre utilisateur.' });
     throw e;
   } finally {
     client.release();
