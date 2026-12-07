@@ -74,7 +74,7 @@
                 </div>
             </div>
             <div class="flex items-center gap-2">
-                <span id="system-ready-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" title="État du système"></span>
+                <span id="system-ready-dot" class="w-2.5 h-2.5 rounded-full bg-cyan-400" title="État du système"></span>
                 <button onclick="openAdminAccess()" aria-label="Espace Administrateur" class="w-9 h-9 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 flex items-center justify-center text-slate-400 hover:text-cyan-400 transition">
                     <i id="header-admin-icon" data-lucide="lock" class="w-4 h-4"></i>
                 </button>
@@ -118,13 +118,25 @@
                                     Autorisé
                                 </span>
                             </div>
-                            <p id="user-display-code" class="text-[11px] text-slate-400 font-mono mt-0.5">Session active</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Session active</p>
                         </div>
                     </div>
                     <button onclick="logoutUser()" title="Changer d'utilisateur" class="text-xs text-slate-400 hover:text-white px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700/80 transition">
                         Changer
                     </button>
                 </div>
+            </div>
+
+            <!-- Sélecteur de récepteur (uniquement visible une fois identifié) -->
+            <div id="receiver-select-box" class="hidden glass-panel rounded-2xl p-4 space-y-2">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                    <i data-lucide="radio-tower" class="w-3.5 h-3.5 text-cyan-400"></i>
+                    <span>Récepteur à commander</span>
+                </span>
+                <select id="receiver-select" onchange="onReceiverSelectionChange()"
+                    class="w-full px-3.5 py-2.5 bg-slate-900/90 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-500">
+                    <option value="">— Choisir un récepteur —</option>
+                </select>
             </div>
 
             <div id="user-blocked-banner" class="hidden rounded-2xl p-4 bg-rose-950/70 border border-rose-500/40 flex items-start gap-3">
@@ -138,7 +150,7 @@
             <div class="glass-panel rounded-2xl p-5 relative overflow-hidden">
                 <div class="flex items-center justify-between mb-3">
                     <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">État de la porte</span>
-                    <span class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-800/90 text-slate-300 border border-slate-700 flex items-center gap-1.5">
+                    <span id="door-status-receiver-pill" class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-800/90 text-slate-300 border border-slate-700 flex items-center gap-1.5">
                         <i data-lucide="lock-keyhole" class="w-3.5 h-3.5 text-cyan-400"></i>
                         <span>Module Big Trap</span>
                     </span>
@@ -148,8 +160,8 @@
                         <i id="door-status-icon" data-lucide="door-closed" class="w-7 h-7 text-slate-400"></i>
                     </div>
                     <div class="flex-1">
-                        <h2 id="door-status-title" class="text-lg font-bold text-white transition-all">Prêt à fermer</h2>
-                        <p id="door-status-subtitle" class="text-xs text-slate-400 mt-0.5">Appuyez sur le bouton pour fermer la porte</p>
+                        <h2 id="door-status-title" class="text-lg font-bold text-white transition-all">Sélectionnez un récepteur</h2>
+                        <p id="door-status-subtitle" class="text-xs text-slate-400 mt-0.5">Choisissez un récepteur ci-dessus pour activer les commandes</p>
                     </div>
                 </div>
                 <div id="action-progress-bar" class="hidden mt-4 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
@@ -161,7 +173,7 @@
                 <div class="relative flex items-center justify-center">
                     <div id="main-btn-halo" class="absolute w-64 h-64 rounded-full bg-rose-500/10 border border-rose-500/20 animate-pulse-slow pointer-events-none"></div>
                     <div class="absolute w-56 h-56 rounded-full bg-rose-500/5 pointer-events-none"></div>
-                    <button id="btn-close-door" onclick="triggerDoorCommand('CLOSE')" class="btn-tactile relative z-10 w-52 h-52 rounded-full bg-gradient-to-b from-rose-500 to-rose-700 shadow-[0_0_50px_rgba(244,63,94,0.4)] border-4 border-rose-400/40 flex flex-col items-center justify-center text-white focus:outline-none group disabled:opacity-40 disabled:grayscale disabled:cursor-not-allowed disabled:shadow-none">
+                    <button id="btn-close-door" disabled onclick="triggerDoorCommand('CLOSE')" class="btn-tactile relative z-10 w-52 h-52 rounded-full bg-gradient-to-b from-rose-500 to-rose-700 shadow-[0_0_50px_rgba(244,63,94,0.4)] border-4 border-rose-400/40 flex flex-col items-center justify-center text-white focus:outline-none group disabled:opacity-40 disabled:grayscale disabled:cursor-not-allowed disabled:shadow-none">
                         <div class="w-16 h-16 rounded-full bg-white/15 flex items-center justify-center mb-2.5 group-hover:scale-110 transition-transform">
                             <i data-lucide="lock" class="w-9 h-9 text-white"></i>
                         </div>
@@ -170,7 +182,7 @@
                     </button>
                 </div>
                 <div id="user-status-btn-wrapper" class="hidden mt-6">
-                    <button id="btn-status-door" onclick="triggerDoorCommand('STATUS')" class="btn-tactile px-4 py-2 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 flex items-center gap-2 transition disabled:opacity-40 disabled:cursor-not-allowed">
+                    <button id="btn-status-door" disabled onclick="triggerDoorCommand('STATUS')" class="btn-tactile px-4 py-2 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 flex items-center gap-2 transition disabled:opacity-40 disabled:cursor-not-allowed">
                         <i data-lucide="activity" class="w-3.5 h-3.5 text-cyan-400"></i>
                         <span>État de la porte</span>
                     </button>
@@ -203,7 +215,7 @@
                         <i data-lucide="key-round" class="w-7 h-7"></i>
                     </div>
                     <h2 class="text-lg font-bold text-white">Espace Administrateur</h2>
-                    <p class="text-xs text-slate-400">Saisissez le code PIN administrateur pour gérer les utilisateurs et le module récepteur.</p>
+                    <p class="text-xs text-slate-400">Saisissez le code PIN administrateur pour gérer les utilisateurs et les récepteurs.</p>
                 </div>
                 <form onsubmit="unlockAdmin(event)" class="space-y-4">
                     <input type="password" inputmode="numeric" id="admin-pin-input" placeholder="••••" maxlength="8" required
@@ -226,7 +238,7 @@
                     <h2 class="text-base font-bold text-white flex items-center gap-2">
                         <span>Administration Big Trap</span>
                     </h2>
-                    <p class="text-[11px] text-slate-400">Gestion des habilitations &amp; du récepteur</p>
+                    <p class="text-[11px] text-slate-400">Gestion des habilitations &amp; des récepteurs</p>
                 </div>
                 <button onclick="lockAdmin()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-xl border border-slate-700 flex items-center gap-1.5 transition">
                     <i data-lucide="log-out" class="w-3.5 h-3.5 text-rose-400"></i>
@@ -239,7 +251,7 @@
                     <i data-lucide="users" class="w-3.5 h-3.5"></i><span>Utilisateurs</span>
                 </button>
                 <button onclick="switchAdminSubTab('receiver')" id="admin-tab-receiver" class="py-2 px-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5">
-                    <i data-lucide="settings-2" class="w-3.5 h-3.5"></i><span>Récepteur</span>
+                    <i data-lucide="settings-2" class="w-3.5 h-3.5"></i><span>Récepteurs</span>
                 </button>
                 <button onclick="switchAdminSubTab('logs')" id="admin-tab-logs" class="py-2 px-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5">
                     <i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i><span>Journal</span>
@@ -265,6 +277,14 @@
                                 class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono">
                         </div>
                     </div>
+
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Récepteurs accessibles</label>
+                        <div id="new-user-receivers-list" class="flex flex-wrap gap-1.5">
+                            <span class="text-[11px] text-slate-500">Aucun récepteur créé pour le moment.</span>
+                        </div>
+                    </div>
+
                     <div class="flex items-center justify-between gap-3 pt-1">
                         <select id="new-user-status" class="px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">
                             <option value="ACTIVE">Statut : Actif</option>
@@ -301,69 +321,37 @@
                 </div>
             </div>
 
-            <!-- SOUS-SECTION B : RÉCEPTEUR -->
+            <!-- SOUS-SECTION B : RÉCEPTEURS -->
             <div id="admin-sub-receiver" class="hidden space-y-4 pb-6">
-                <form onsubmit="saveReceiverConfig(event)" class="space-y-4">
 
-                    <div class="glass-panel rounded-2xl p-4 space-y-2">
-                        <label for="sim-number" class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-                            Numéro du module récepteur
+                <form onsubmit="addReceiver(event)" class="glass-panel rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Nouveau Récepteur</span>
+                        <span class="text-[11px] text-slate-400" id="receivers-count-label">0 récepteur</span>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Nom du récepteur *</label>
+                        <input type="text" id="new-receiver-name" placeholder="Ex: Garage, Portail, Entrepôt..." required
+                            class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Numéro du module récepteur *</label>
+                        <input type="text" id="new-receiver-sim" placeholder="Ex: +33612345678" required
+                            class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500">
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] text-slate-400">Autoriser « État de la porte »</span>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="new-receiver-allowstatus" class="sr-only peer">
+                            <div class="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-600"></div>
                         </label>
-                        <div class="relative">
-                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                                <i data-lucide="cpu" class="w-4 h-4 text-slate-400"></i>
-                            </div>
-                            <input type="text" id="sim-number" placeholder="Ex: +33612345678" autocomplete="off"
-                                class="w-full pl-10 pr-4 py-3 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono text-sm">
-                        </div>
-                        <p class="text-[11px] text-slate-400">Laissez ce champ vide pour ne pas modifier le numéro déjà enregistré.</p>
-
-                        <div class="flex items-center gap-2 pt-1">
-                            <input type="password" inputmode="numeric" id="reveal-pin-input" placeholder="PIN admin pour afficher" maxlength="8"
-                                class="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-white focus:outline-none focus:border-cyan-500">
-                            <button type="button" onclick="revealSimNumber()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-cyan-300 border border-slate-700 transition whitespace-nowrap">
-                                Afficher le numéro actuel
-                            </button>
-                        </div>
                     </div>
-
-                    <div class="glass-panel rounded-2xl p-4 space-y-2.5 border border-rose-500/20">
-                        <label class="block text-xs font-semibold uppercase tracking-wider text-rose-300">
-                            Trame de fermeture de porte *
-                        </label>
-                        <select id="close-cmd-preset" onchange="applyClosePreset()" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">
-                            <option value="#PWD1234#OUT1=OFF">#PWD1234#OUT1=OFF (Couper relais / Fermer)</option>
-                            <option value="#PWD1234#OUT1=ON">#PWD1234#OUT1=ON (Activer relais / Fermer)</option>
-                            <option value="#PWD1234#CC">#PWD1234#CC (Fermer contact)</option>
-                            <option value="#PWD1234#GOT=1000#">#PWD1234#GOT=1000# (Impulsion 1s)</option>
-                            <option value="CUSTOM">Trame personnalisée...</option>
-                        </select>
-                        <input type="text" id="close-cmd-input" value="#PWD1234#OUT1=OFF" required
-                            class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-rose-400 focus:outline-none focus:border-cyan-500">
-                    </div>
-
-                    <div class="glass-panel rounded-2xl p-4 space-y-3">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <span class="block text-xs font-semibold text-white">Option « État de la porte »</span>
-                                <span class="block text-[11px] text-slate-400">Afficher le bouton d'état aux utilisateurs</span>
-                            </div>
-                            <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" id="allow-status-toggle" class="sr-only peer">
-                                <div class="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-600"></div>
-                            </label>
-                        </div>
-                        <div>
-                            <label for="status-cmd-input" class="block text-[11px] text-slate-400 mb-1">Trame de demande d'état</label>
-                            <input type="text" id="status-cmd-input" value="#PWD1234#STATUS?"
-                                class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-cyan-400 focus:outline-none focus:border-cyan-500">
-                        </div>
-                    </div>
-
-                    <button type="submit" class="btn-tactile w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-semibold text-sm shadow-lg shadow-cyan-600/25 flex items-center justify-center gap-2">
-                        <i data-lucide="save" class="w-4 h-4"></i><span>Enregistrer les paramètres</span>
+                    <button type="submit" class="btn-tactile w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20">
+                        <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i><span>Créer le récepteur</span>
                     </button>
                 </form>
+
+                <div id="admin-receivers-list" class="space-y-3"></div>
 
                 <div class="glass-panel rounded-2xl p-4 space-y-2">
                     <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
@@ -384,7 +372,7 @@
                 <div class="flex items-center justify-between">
                     <div>
                         <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Journal d'accès complet</h3>
-                        <p class="text-[11px] text-slate-400">Traçabilité nominative des commandes</p>
+                        <p class="text-[11px] text-slate-400">Traçabilité nominative des commandes, par récepteur</p>
                     </div>
                     <button onclick="clearAdminLogs()" class="text-xs text-rose-400 hover:text-rose-300 px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center gap-1.5 transition">
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>Effacer</span>
@@ -425,17 +413,19 @@
         // ==========================================================
         // CONFIGURATION : adresse de votre API backend (Render)
         // ==========================================================
-        const API_BASE = 'https://testporte.onrender.com/api'; // <-- à remplacer après déploiement
+        const API_BASE = 'https://VOTRE-BACKEND.onrender.com/api'; // <-- à remplacer après déploiement
 
-        let currentUser = null;               // { id, name, status } ou null
-        let receiverStatus = { ready: false, allowStatus: false };
+        let currentUser = null;         // { id, name, status } ou null
+        let myReceivers = [];           // récepteurs accessibles à l'utilisateur connecté
+        let selectedReceiverId = '';
         let isAdminAuthenticated = false;
         let cachedUsers = [];
+        let cachedReceivers = [];       // vue admin : tous les récepteurs (avec leurs trames)
 
         document.addEventListener('DOMContentLoaded', async () => {
             lucide.createIcons();
-            await refreshPublicStatus();
             await refreshCurrentUser();
+            if (currentUser) await refreshMyReceivers();
             refreshUserView();
         });
 
@@ -480,14 +470,6 @@
             return false;
         }
 
-        async function refreshPublicStatus() {
-            try {
-                receiverStatus = await api('/status');
-            } catch (e) {
-                receiverStatus = { ready: false, allowStatus: false };
-            }
-        }
-
         async function refreshCurrentUser() {
             if (!localStorage.getItem(USER_TOKEN_KEY)) {
                 currentUser = null;
@@ -499,6 +481,15 @@
             } catch (e) {
                 localStorage.removeItem(USER_TOKEN_KEY);
                 currentUser = null;
+            }
+        }
+
+        async function refreshMyReceivers() {
+            try {
+                const data = await api('/me/receivers');
+                myReceivers = data.receivers;
+            } catch (e) {
+                myReceivers = [];
             }
         }
 
@@ -514,7 +505,8 @@
                 localStorage.setItem(USER_TOKEN_KEY, data.token);
                 currentUser = { id: data.id, name: data.name, status: data.status };
                 input.value = '';
-                await refreshPublicStatus();
+                selectedReceiverId = '';
+                await refreshMyReceivers();
                 refreshUserView();
                 if (currentUser.status === 'ACTIVE') {
                     showToast(`Bienvenue ${currentUser.name}`, 'success');
@@ -530,13 +522,22 @@
             try { await api('/logout', { method: 'POST' }); } catch (e) {}
             localStorage.removeItem(USER_TOKEN_KEY);
             currentUser = null;
+            myReceivers = [];
+            selectedReceiverId = '';
             refreshUserView();
             showToast('Session utilisateur fermée.', 'info');
+        }
+
+        function onReceiverSelectionChange() {
+            selectedReceiverId = document.getElementById('receiver-select').value;
+            refreshUserView();
         }
 
         function refreshUserView() {
             const loginBox = document.getElementById('user-login-box');
             const profileBox = document.getElementById('user-profile-box');
+            const receiverBox = document.getElementById('receiver-select-box');
+            const receiverSelect = document.getElementById('receiver-select');
             const blockedBanner = document.getElementById('user-blocked-banner');
             const blockedTitle = document.getElementById('blocked-banner-title');
             const blockedDesc = document.getElementById('blocked-banner-desc');
@@ -545,9 +546,9 @@
             const statusBtn = document.getElementById('btn-status-door');
             const readyDot = document.getElementById('system-ready-dot');
             const headerSub = document.getElementById('header-subtitle');
-
-            if (receiverStatus.allowStatus) statusWrapper.classList.remove('hidden');
-            else statusWrapper.classList.add('hidden');
+            const doorTitle = document.getElementById('door-status-title');
+            const doorSubtitle = document.getElementById('door-status-subtitle');
+            const receiverPill = document.getElementById('door-status-receiver-pill');
 
             if (currentUser) {
                 loginBox.classList.add('hidden');
@@ -571,28 +572,63 @@
                 profileBox.classList.add('hidden');
             }
 
+            // Liste déroulante des récepteurs
+            if (currentUser && myReceivers.length > 0) {
+                receiverBox.classList.remove('hidden');
+                const current = receiverSelect.value;
+                receiverSelect.innerHTML = '<option value="">— Choisir un récepteur —</option>' +
+                    myReceivers.map(r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('');
+                receiverSelect.value = myReceivers.some(r => r.id === selectedReceiverId) ? selectedReceiverId : '';
+                selectedReceiverId = receiverSelect.value;
+            } else {
+                receiverBox.classList.add('hidden');
+            }
+
+            const selectedReceiver = myReceivers.find(r => r.id === selectedReceiverId) || null;
+
+            // Bouton "État de la porte" : visible seulement si le récepteur choisi l'autorise
+            if (selectedReceiver && selectedReceiver.allow_status) statusWrapper.classList.remove('hidden');
+            else statusWrapper.classList.add('hidden');
+
             let canOperate = false;
-            if (!receiverStatus.ready) {
-                blockedBanner.classList.remove('hidden');
-                blockedTitle.textContent = 'Système en attente de configuration';
-                blockedDesc.textContent = 'Module récepteur non configuré - Contactez l’administrateur.';
-                readyDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
-                headerSub.textContent = 'Configuration en attente';
-            } else if (!currentUser) {
+
+            if (!currentUser) {
                 blockedBanner.classList.add('hidden');
                 readyDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400';
                 headerSub.textContent = 'Identification requise';
+                doorTitle.textContent = 'Identifiez-vous';
+                doorSubtitle.textContent = 'Saisissez votre code pour continuer';
+                receiverPill.querySelector('span').textContent = 'Module Big Trap';
             } else if (currentUser.status !== 'ACTIVE') {
                 blockedBanner.classList.remove('hidden');
                 blockedTitle.textContent = 'Accès non autorisé';
                 blockedDesc.textContent = "Accès non autorisé - Contactez l'administrateur.";
                 readyDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
                 headerSub.textContent = 'Accès suspendu';
+                doorTitle.textContent = 'Accès suspendu';
+                doorSubtitle.textContent = "Contactez l'administrateur";
+            } else if (myReceivers.length === 0) {
+                blockedBanner.classList.remove('hidden');
+                blockedTitle.textContent = 'Aucun récepteur attribué';
+                blockedDesc.textContent = "Aucun récepteur ne vous est attribué - Contactez l'administrateur.";
+                readyDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+                headerSub.textContent = 'Aucun récepteur attribué';
+                doorTitle.textContent = 'Aucun récepteur';
+                doorSubtitle.textContent = "Contactez l'administrateur pour obtenir un accès";
+            } else if (!selectedReceiver) {
+                blockedBanner.classList.add('hidden');
+                readyDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400';
+                headerSub.textContent = `Connecté : ${currentUser.name}`;
+                doorTitle.textContent = 'Sélectionnez un récepteur';
+                doorSubtitle.textContent = 'Choisissez un récepteur ci-dessus pour activer les commandes';
             } else {
                 blockedBanner.classList.add('hidden');
                 canOperate = true;
                 readyDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
-                headerSub.textContent = `Connecté : ${currentUser.name}`;
+                headerSub.textContent = `Connecté : ${currentUser.name} — ${selectedReceiver.name}`;
+                doorTitle.textContent = 'Prêt à fermer';
+                doorSubtitle.textContent = `Appuyez sur le bouton pour fermer : ${selectedReceiver.name}`;
+                receiverPill.querySelector('span').textContent = selectedReceiver.name;
             }
 
             closeBtn.disabled = !canOperate;
@@ -601,8 +637,8 @@
 
         // --- DÉCLENCHEMENT DE LA COMMANDE ---
         async function triggerDoorCommand(actionType = 'CLOSE') {
-            if (!currentUser) {
-                showToast('Veuillez vous identifier.', 'error');
+            if (!currentUser || !selectedReceiverId) {
+                showToast('Veuillez choisir un récepteur.', 'error');
                 return;
             }
             if (navigator.vibrate) navigator.vibrate([60, 40, 80]);
@@ -626,7 +662,10 @@
             showToast(isStatus ? 'Préparation du message de contrôle...' : 'Envoi du SMS...', 'info');
 
             try {
-                const data = await api('/door/command', { method: 'POST', body: JSON.stringify({ action: actionType }) });
+                const data = await api('/door/command', {
+                    method: 'POST',
+                    body: JSON.stringify({ action: actionType, receiverId: selectedReceiverId }),
+                });
                 const now = new Date();
                 const timeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
@@ -654,15 +693,14 @@
                     if (!isMobile) openFallbackModal(data.actionLabel);
                 } else {
                     // "Fermer la porte" : le SMS a déjà été envoyé par le serveur.
-                    // On ne fait rien d'autre qu'afficher le résultat.
                     iconBox.className = 'w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center';
                     iconBox.innerHTML = `<i data-lucide="check-circle-2" class="w-7 h-7 text-emerald-400"></i>`;
                     title.textContent = 'SMS envoyé';
                     title.className = 'text-lg font-bold text-emerald-400';
-                    subtitle.textContent = `Commande de fermeture envoyée (${timeStr})`;
+                    subtitle.textContent = `Commande envoyée à "${data.receiverName}" (${timeStr})`;
                     document.getElementById('user-last-feedback').textContent = `Dernier envoi : ${timeStr}`;
                     lucide.createIcons();
-                    showToast('SMS de fermeture envoyé avec succès', 'success');
+                    showToast(`SMS de fermeture envoyé à "${data.receiverName}"`, 'success');
                 }
 
                 setTimeout(() => {
@@ -678,8 +716,8 @@
                 subtitle.textContent = e.data?.error || 'Une erreur est survenue.';
                 lucide.createIcons();
                 showToast(e.data?.error || "Erreur lors de l'envoi.", 'error');
-                await refreshPublicStatus();
                 await refreshCurrentUser();
+                await refreshMyReceivers();
                 refreshUserView();
             }
         }
@@ -752,41 +790,46 @@
             });
             if (subTab === 'logs') renderAdminLogs();
             if (subTab === 'users') renderAdminUsers();
+            if (subTab === 'receiver') renderAdminReceivers();
         }
 
         async function refreshAdminPanel() {
-            try {
-                const { config } = await api('/admin/receiver-config');
-                document.getElementById('sim-number').value = '';
-                document.getElementById('sim-number').placeholder = config.sim_configured
-                    ? 'Numéro déjà configuré (laisser vide pour ne pas changer)'
-                    : 'Ex: +33612345678';
-                document.getElementById('close-cmd-preset').value = ['#PWD1234#OUT1=OFF', '#PWD1234#OUT1=ON', '#PWD1234#CC', '#PWD1234#GOT=1000#'].includes(config.close_cmd_preset)
-                    ? config.close_cmd_preset
-                    : 'CUSTOM';
-                document.getElementById('close-cmd-input').value = config.close_cmd || '';
-                document.getElementById('status-cmd-input').value = config.status_cmd || '#PWD1234#STATUS?';
-                document.getElementById('allow-status-toggle').checked = Boolean(config.allow_status);
-            } catch (e) {
-                if (!handleAdminAuthError(e)) showToast('Impossible de charger la configuration du récepteur.', 'error');
-                return;
-            }
+            await renderAdminReceivers();
             await renderAdminUsers();
             await renderAdminLogs();
         }
 
-        // --- UTILISATEURS (admin) ---
+        // ============================================================
+        // UTILISATEURS (admin)
+        // ============================================================
+
+        function renderNewUserReceiverCheckboxes() {
+            const container = document.getElementById('new-user-receivers-list');
+            if (cachedReceivers.length === 0) {
+                container.innerHTML = '<span class="text-[11px] text-slate-500">Aucun récepteur créé pour le moment.</span>';
+                return;
+            }
+            container.innerHTML = cachedReceivers.map(r => `
+                <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200 cursor-pointer">
+                    <input type="checkbox" class="new-user-receiver-checkbox" value="${r.id}">
+                    <span>${escapeHtml(r.name)}</span>
+                </label>
+            `).join('');
+        }
+
         async function addUser(event) {
             event.preventDefault();
             const name = document.getElementById('new-user-name').value.trim();
             const code = document.getElementById('new-user-code').value.trim();
             const status = document.getElementById('new-user-status').value;
+            const receiverIds = Array.from(document.querySelectorAll('.new-user-receiver-checkbox:checked')).map(cb => cb.value);
             if (!name || !code) return;
 
             try {
-                await api('/admin/users', { method: 'POST', body: JSON.stringify({ name, code, status }) });
+                await api('/admin/users', { method: 'POST', body: JSON.stringify({ name, code, status, receiverIds }) });
                 document.getElementById('new-user-name').value = '';
                 document.getElementById('new-user-code').value = '';
+                document.querySelectorAll('.new-user-receiver-checkbox').forEach(cb => cb.checked = false);
                 await renderAdminUsers();
                 showToast(`Utilisateur ${name} ajouté.`, 'success');
             } catch (e) {
@@ -820,6 +863,23 @@
             showToast(`Code de ${name} copié. Transmettez-le en direct ou via un canal de confiance.`, 'success');
         }
 
+        function toggleUserReceiversEditor(userId) {
+            const el = document.getElementById(`user-receivers-edit-${userId}`);
+            if (el) el.classList.toggle('hidden');
+        }
+
+        async function saveUserReceivers(userId) {
+            const checkboxes = document.querySelectorAll(`.user-receiver-checkbox-${userId}:checked`);
+            const receiverIds = Array.from(checkboxes).map(cb => cb.value);
+            try {
+                await api(`/admin/users/${userId}`, { method: 'PATCH', body: JSON.stringify({ receiverIds }) });
+                await renderAdminUsers();
+                showToast('Récepteurs mis à jour pour cet utilisateur.', 'success');
+            } catch (e) {
+                showToast(e.data?.error || 'Erreur lors de la mise à jour.', 'error');
+            }
+        }
+
         async function renderAdminUsers() {
             const container = document.getElementById('admin-users-list');
             const countLabel = document.getElementById('users-count-label');
@@ -831,6 +891,7 @@
                 return;
             }
 
+            renderNewUserReceiverCheckboxes();
             countLabel.textContent = `${cachedUsers.length} utilisateur${cachedUsers.length > 1 ? 's' : ''}`;
 
             if (cachedUsers.length === 0) {
@@ -847,6 +908,20 @@
 
             container.innerHTML = cachedUsers.map(user => {
                 const isActive = user.status === 'ACTIVE';
+                const receiverChips = user.receivers.length > 0
+                    ? user.receivers.map(r => `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">${escapeHtml(r.name)}</span>`).join('')
+                    : '<span class="text-[10px] text-slate-500">Aucun récepteur</span>';
+
+                const receiverCheckboxes = cachedReceivers.map(r => {
+                    const checked = user.receivers.some(ur => ur.id === r.id) ? 'checked' : '';
+                    return `
+                        <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-200 cursor-pointer">
+                            <input type="checkbox" class="user-receiver-checkbox-${user.id}" value="${r.id}" ${checked}>
+                            <span>${escapeHtml(r.name)}</span>
+                        </label>
+                    `;
+                }).join('') || '<span class="text-[11px] text-slate-500">Aucun récepteur créé.</span>';
+
                 return `
                 <div class="glass-panel rounded-xl p-3.5 space-y-2.5 border ${isActive ? 'border-slate-700/70' : 'border-rose-500/30'}">
                     <div class="flex items-center justify-between">
@@ -863,6 +938,21 @@
                             ${isActive ? 'Actif' : 'Suspendu'}
                         </span>
                     </div>
+
+                    <div class="flex flex-wrap gap-1.5 items-center">
+                        ${receiverChips}
+                        <button type="button" onclick="toggleUserReceiversEditor('${user.id}')" class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                            Modifier
+                        </button>
+                    </div>
+
+                    <div id="user-receivers-edit-${user.id}" class="hidden space-y-2 pt-1 border-t border-slate-800/80">
+                        <div class="flex flex-wrap gap-1.5">${receiverCheckboxes}</div>
+                        <button type="button" onclick="saveUserReceivers('${user.id}')" class="w-full py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-semibold">
+                            Enregistrer les récepteurs
+                        </button>
+                    </div>
+
                     <div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
                         <button type="button" onclick="copyUserCode('${escapeHtml(user.code)}','${escapeHtml(user.name)}')" class="py-1.5 px-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-[11px] font-semibold flex items-center justify-center gap-1 transition">
                             <i data-lucide="copy" class="w-3 h-3"></i><span>Code</span>
@@ -893,59 +983,257 @@
             showToast(`Trame copiée : ${cmd}`, 'success');
         }
 
-        // --- RÉCEPTEUR (admin) ---
-        async function revealSimNumber() {
-            const pin = document.getElementById('reveal-pin-input').value.trim();
+        // ============================================================
+        // RÉCEPTEURS (admin)
+        // ============================================================
+
+        async function addReceiver(event) {
+            event.preventDefault();
+            const name = document.getElementById('new-receiver-name').value.trim();
+            const simNumber = document.getElementById('new-receiver-sim').value.trim();
+            const allowStatus = document.getElementById('new-receiver-allowstatus').checked;
+            if (!name || !simNumber) return;
+
+            try {
+                await api('/admin/receivers', {
+                    method: 'POST',
+                    body: JSON.stringify({ name, simNumber, allowStatus, statusCmd: '#PWD1234#STATUS?' }),
+                });
+                document.getElementById('new-receiver-name').value = '';
+                document.getElementById('new-receiver-sim').value = '';
+                document.getElementById('new-receiver-allowstatus').checked = false;
+                await renderAdminReceivers();
+                await renderAdminUsers();
+                showToast(`Récepteur "${name}" créé.`, 'success');
+            } catch (e) {
+                showToast(e.data?.error || 'Erreur lors de la création.', 'error');
+            }
+        }
+
+        async function deleteReceiver(receiverId, name) {
+            try {
+                await api(`/admin/receivers/${receiverId}`, { method: 'DELETE' });
+                await renderAdminReceivers();
+                await renderAdminUsers();
+                showToast(`Récepteur "${name}" supprimé.`, 'info');
+            } catch (e) {
+                showToast('Erreur lors de la suppression.', 'error');
+            }
+        }
+
+        async function renameReceiver(receiverId) {
+            const input = document.getElementById(`receiver-name-${receiverId}`);
+            const name = input.value.trim();
+            if (!name) return;
+            try {
+                await api(`/admin/receivers/${receiverId}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+                await renderAdminReceivers();
+                await renderAdminUsers();
+                showToast('Nom du récepteur mis à jour.', 'success');
+            } catch (e) {
+                showToast(e.data?.error || 'Erreur lors du renommage.', 'error');
+            }
+        }
+
+        async function saveReceiverSettings(receiverId) {
+            const simNumber = document.getElementById(`receiver-sim-${receiverId}`).value.trim();
+            const statusCmd = document.getElementById(`receiver-statuscmd-${receiverId}`).value.trim() || '#PWD1234#STATUS?';
+            const allowStatus = document.getElementById(`receiver-allowstatus-${receiverId}`).checked;
+
+            try {
+                await api(`/admin/receivers/${receiverId}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ simNumber: simNumber || undefined, statusCmd, allowStatus }),
+                });
+                document.getElementById(`receiver-sim-${receiverId}`).value = '';
+                showToast('Paramètres du récepteur enregistrés.', 'success');
+            } catch (e) {
+                showToast(e.data?.error || "Erreur lors de l'enregistrement.", 'error');
+            }
+        }
+
+        async function revealReceiverSimNumber(receiverId) {
+            const pin = document.getElementById(`receiver-reveal-pin-${receiverId}`).value.trim();
             if (!pin) {
                 showToast('Saisissez le PIN pour afficher le numéro.', 'warning');
                 return;
             }
             try {
-                const data = await api('/admin/receiver-config/reveal', { method: 'POST', body: JSON.stringify({ currentPin: pin }) });
-                document.getElementById('reveal-pin-input').value = '';
-                showToast(data.simNumber ? `Numéro actuel : ${data.simNumber}` : 'Aucun numéro configuré pour le moment.', 'info');
+                const data = await api(`/admin/receivers/${receiverId}/reveal`, {
+                    method: 'POST',
+                    body: JSON.stringify({ currentPin: pin }),
+                });
+                document.getElementById(`receiver-reveal-pin-${receiverId}`).value = '';
+                showToast(data.simNumber ? `Numéro actuel : ${data.simNumber}` : 'Aucun numéro configuré.', 'info');
             } catch (e) {
                 showToast(e.data?.error || 'PIN incorrect.', 'error');
             }
         }
 
-        function applyClosePreset() {
-            const preset = document.getElementById('close-cmd-preset').value;
-            if (preset !== 'CUSTOM') {
-                document.getElementById('close-cmd-input').value = preset;
+        // --- Trames (liées à un récepteur) ---
+        async function addFrame(receiverId) {
+            const label = document.getElementById(`new-frame-label-${receiverId}`).value.trim();
+            const command = document.getElementById(`new-frame-command-${receiverId}`).value.trim();
+            const isActive = document.getElementById(`new-frame-active-${receiverId}`).checked;
+            if (!label || !command) {
+                showToast('Libellé et trame requis.', 'warning');
+                return;
+            }
+            try {
+                await api(`/admin/receivers/${receiverId}/frames`, {
+                    method: 'POST',
+                    body: JSON.stringify({ label, command, isActive }),
+                });
+                await renderAdminReceivers();
+                showToast('Trame ajoutée.', 'success');
+            } catch (e) {
+                showToast(e.data?.error || "Erreur lors de l'ajout de la trame.", 'error');
             }
         }
 
-        async function saveReceiverConfig(event) {
-            event.preventDefault();
-            const simNumber = document.getElementById('sim-number').value.trim();
-            const preset = document.getElementById('close-cmd-preset').value;
-            const closeCmd = document.getElementById('close-cmd-input').value.trim();
-            const statusCmd = document.getElementById('status-cmd-input').value.trim() || '#PWD1234#STATUS?';
-            const allowStatus = document.getElementById('allow-status-toggle').checked;
+        async function setFrameActive(receiverId, frameId) {
+            try {
+                await api(`/admin/receivers/${receiverId}/frames/${frameId}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ isActive: true }),
+                });
+                await renderAdminReceivers();
+                showToast('Trame active mise à jour.', 'success');
+            } catch (e) {
+                showToast('Erreur lors de la mise à jour.', 'error');
+            }
+        }
 
-            if (!closeCmd) {
-                showToast('Veuillez renseigner la trame de fermeture.', 'error');
+        async function deleteFrame(receiverId, frameId) {
+            try {
+                await api(`/admin/receivers/${receiverId}/frames/${frameId}`, { method: 'DELETE' });
+                await renderAdminReceivers();
+                showToast('Trame supprimée.', 'info');
+            } catch (e) {
+                showToast('Erreur lors de la suppression.', 'error');
+            }
+        }
+
+        function frameRowHtml(receiverId, frame) {
+            return `
+            <div class="flex items-center justify-between gap-2 bg-slate-950 rounded-lg p-2.5 border ${frame.isActive ? 'border-emerald-500/40' : 'border-slate-700'}">
+                <div class="min-w-0">
+                    <div class="text-[11px] font-semibold text-white truncate">${escapeHtml(frame.label)}</div>
+                    <div class="text-[10px] font-mono text-slate-400 truncate">${escapeHtml(frame.command)}</div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    ${frame.isActive
+                        ? '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Active</span>'
+                        : `<button type="button" onclick="setFrameActive('${receiverId}','${frame.id}')" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Rendre active</button>`
+                    }
+                    <button type="button" onclick="deleteFrame('${receiverId}','${frame.id}')" class="text-rose-400 hover:text-rose-300">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            </div>
+            `;
+        }
+
+        function receiverCardHtml(receiver) {
+            const framesHtml = receiver.frames.length > 0
+                ? receiver.frames.map(f => frameRowHtml(receiver.id, f)).join('')
+                : '<p class="text-[11px] text-slate-500">Aucune trame pour ce récepteur.</p>';
+
+            return `
+            <div class="glass-panel rounded-2xl p-4 space-y-3 border border-slate-700/70">
+                <div class="flex items-center gap-2">
+                    <input type="text" id="receiver-name-${receiver.id}" value="${escapeHtml(receiver.name)}"
+                        class="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm font-bold text-white focus:outline-none focus:border-cyan-500">
+                    <button type="button" onclick="renameReceiver('${receiver.id}')" title="Renommer" class="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" onclick="deleteReceiver('${receiver.id}','${escapeHtml(receiver.name)}')" title="Supprimer le récepteur" class="w-9 h-9 flex items-center justify-center rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <div class="space-y-2">
+                    <label class="block text-[11px] text-slate-400">Numéro du module (laisser vide pour ne pas changer)</label>
+                    <input type="text" id="receiver-sim-${receiver.id}" placeholder="${receiver.sim_configured ? 'Déjà configuré' : 'Ex: +33612345678'}"
+                        class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-white focus:outline-none focus:border-cyan-500">
+
+                    <label class="block text-[11px] text-slate-400">Trame de demande d'état</label>
+                    <input type="text" id="receiver-statuscmd-${receiver.id}" value="${escapeHtml(receiver.status_cmd)}"
+                        class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-cyan-400 focus:outline-none focus:border-cyan-500">
+
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] text-slate-400">Autoriser « État de la porte »</span>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="receiver-allowstatus-${receiver.id}" ${receiver.allow_status ? 'checked' : ''} class="sr-only peer">
+                            <div class="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-600"></div>
+                        </label>
+                    </div>
+
+                    <button type="button" onclick="saveReceiverSettings('${receiver.id}')" class="w-full py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold">
+                        Enregistrer les paramètres
+                    </button>
+
+                    <div class="flex items-center gap-2 pt-1">
+                        <input type="password" inputmode="numeric" id="receiver-reveal-pin-${receiver.id}" placeholder="PIN admin pour afficher" maxlength="8"
+                            class="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-white focus:outline-none focus:border-cyan-500">
+                        <button type="button" onclick="revealReceiverSimNumber('${receiver.id}')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-cyan-300 border border-slate-700 whitespace-nowrap">
+                            Afficher
+                        </button>
+                    </div>
+                </div>
+
+                <div class="pt-2 border-t border-slate-800/80 space-y-2">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-rose-300">Trames de fermeture</span>
+                    <div class="space-y-1.5">${framesHtml}</div>
+
+                    <div class="grid grid-cols-2 gap-1.5 pt-1">
+                        <input type="text" id="new-frame-label-${receiver.id}" placeholder="Libellé (ex: Fermeture standard)"
+                            class="px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white focus:outline-none focus:border-cyan-500">
+                        <input type="text" id="new-frame-command-${receiver.id}" placeholder="Trame (ex: #PWD1234#OUT1=OFF)"
+                            class="px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-mono text-rose-400 focus:outline-none focus:border-cyan-500">
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="flex items-center gap-1.5 text-[11px] text-slate-400">
+                            <input type="checkbox" id="new-frame-active-${receiver.id}">
+                            <span>Rendre active immédiatement</span>
+                        </label>
+                        <button type="button" onclick="addFrame('${receiver.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold">
+                            Ajouter la trame
+                        </button>
+                    </div>
+                </div>
+            </div>
+            `;
+        }
+
+        async function renderAdminReceivers() {
+            const container = document.getElementById('admin-receivers-list');
+            const countLabel = document.getElementById('receivers-count-label');
+            try {
+                const data = await api('/admin/receivers');
+                cachedReceivers = data.receivers;
+            } catch (e) {
+                if (!handleAdminAuthError(e)) showToast('Impossible de charger les récepteurs.', 'error');
                 return;
             }
 
-            try {
-                await api('/admin/receiver-config', {
-                    method: 'PUT',
-                    body: JSON.stringify({
-                        simNumber: simNumber || undefined,
-                        closeCmdPreset: preset,
-                        closeCmd,
-                        statusCmd,
-                        allowStatus,
-                    }),
-                });
-                document.getElementById('sim-number').value = '';
-                await refreshPublicStatus();
-                showToast('Paramètres du récepteur enregistrés.', 'success');
-            } catch (e) {
-                showToast(e.data?.error || "Erreur lors de l'enregistrement.", 'error');
+            countLabel.textContent = `${cachedReceivers.length} récepteur${cachedReceivers.length > 1 ? 's' : ''}`;
+            renderNewUserReceiverCheckboxes();
+
+            if (cachedReceivers.length === 0) {
+                container.innerHTML = `
+                    <div class="glass-panel rounded-2xl p-6 text-center space-y-1.5">
+                        <i data-lucide="radio-tower" class="w-7 h-7 text-slate-600 mx-auto"></i>
+                        <p class="text-xs font-medium text-slate-400">Aucun récepteur créé</p>
+                        <p class="text-[11px] text-slate-500">Créez votre premier récepteur ci-dessus.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
             }
+
+            container.innerHTML = cachedReceivers.map(receiverCardHtml).join('');
+            lucide.createIcons();
         }
 
         async function changeAdminPin() {
@@ -965,7 +1253,10 @@
             }
         }
 
-        // --- JOURNAL (admin) ---
+        // ============================================================
+        // JOURNAL (admin)
+        // ============================================================
+
         async function renderAdminLogs() {
             const container = document.getElementById('admin-logs-list');
             let logs = [];
@@ -991,6 +1282,7 @@
             container.innerHTML = logs.map(log => {
                 const d = new Date(log.created_at);
                 const timestamp = `${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+                const receiverLabel = log.receiver_name ? escapeHtml(log.receiver_name) : '—';
                 return `
                 <div class="glass-panel rounded-xl p-3 flex items-center justify-between">
                     <div class="flex items-center gap-2.5">
@@ -999,7 +1291,7 @@
                         </div>
                         <div>
                             <div class="text-xs font-bold text-white">${escapeHtml(log.user_name)} <span class="text-[10px] font-mono text-slate-400">(${escapeHtml(log.user_code)})</span></div>
-                            <div class="text-[11px] text-slate-400">${escapeHtml(log.action)} • ${escapeHtml(timestamp)}</div>
+                            <div class="text-[11px] text-slate-400">${escapeHtml(log.action)} • <span class="text-cyan-400">${receiverLabel}</span> • ${escapeHtml(timestamp)}</div>
                         </div>
                     </div>
                     <span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">
