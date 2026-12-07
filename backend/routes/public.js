@@ -110,10 +110,7 @@ router.post('/door/command', commandLimiter, requireUser, async (req, res) => {
     await logAccess(user, actionLabel, 'SMS envoyé');
     return res.json({ mode: 'sent', actionLabel });
   } catch (e) {
-    // Journalisation détaillée pour diagnostiquer précisément le refus OVH
-    // (ex: clé non validée, erreur de signature, numéro mal formaté...).
-    console.error('Erreur envoi SMS OVHcloud : code=%s message=%s body=%s raw=%s',
-      e?.error, e?.message, JSON.stringify(e?.response || e?.body || null), JSON.stringify(e));
+    console.error('Erreur envoi SMS OVHcloud :', e.message);
     await logAccess(user, actionLabel, 'Échec envoi SMS');
     return res.status(502).json({ error: "Échec de l'envoi du SMS. Réessayez ou contactez l'administrateur." });
   }
