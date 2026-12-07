@@ -1,8 +1,8 @@
 {
   "name": "bigtrap-backend",
-  "version": "1.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "API sécurisée Big Trap (contrôle d'accès porte via SMS OVHcloud)",
+  "description": "API sécurisée Big Trap (contrôle d'accès porte via SMS)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -18,7 +18,7 @@
     "express-rate-limit": "^7.2.0",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
-    "ovh": "^2.1.0",
+    "ovh": "^2.0.3",
     "pg": "^8.11.5"
   }
 }
