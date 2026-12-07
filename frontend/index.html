@@ -316,7 +316,7 @@
                             <input type="text" id="sim-number" placeholder="Ex: +33612345678" autocomplete="off"
                                 class="w-full pl-10 pr-4 py-3 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono text-sm">
                         </div>
-                        <p class="text-[11px] text-slate-400">Laissez ce champ vide pour ne pas modifier le numéro déjà enregistré. Format international recommandé (ex: +33612345678).</p>
+                        <p class="text-[11px] text-slate-400">Laissez ce champ vide pour ne pas modifier le numéro déjà enregistré.</p>
 
                         <div class="flex items-center gap-2 pt-1">
                             <input type="password" inputmode="numeric" id="reveal-pin-input" placeholder="PIN admin pour afficher" maxlength="8"
@@ -340,7 +340,6 @@
                         </select>
                         <input type="text" id="close-cmd-input" value="#PWD1234#OUT1=OFF" required
                             class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs font-mono text-rose-400 focus:outline-none focus:border-cyan-500">
-                        <p class="text-[11px] text-slate-400">Information : depuis la dernière mise à jour, le bouton « Fermer la porte » envoie automatiquement le SMS <code>#TEST_ENVOI_SMS_123#</code> via OVHcloud et n'utilise plus cette trame. Elle reste conservée ici pour référence / usage futur.</p>
                     </div>
 
                     <div class="glass-panel rounded-2xl p-4 space-y-3">
@@ -601,9 +600,6 @@
         }
 
         // --- DÉCLENCHEMENT DE LA COMMANDE ---
-        // CLOSE  : le serveur envoie lui-même le SMS réel via OVHcloud (aucune
-        //          application de messagerie n'est ouverte côté client).
-        // STATUS : comportement inchangé, ouverture de l'appli Messages locale.
         async function triggerDoorCommand(actionType = 'CLOSE') {
             if (!currentUser) {
                 showToast('Veuillez vous identifier.', 'error');
@@ -617,15 +613,17 @@
             const title = document.getElementById('door-status-title');
             const subtitle = document.getElementById('door-status-subtitle');
 
+            const isStatus = actionType === 'STATUS';
+
             progressBar.classList.remove('hidden');
             progressFill.style.width = '50%';
             iconBox.className = 'w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center animate-pulse';
             iconBox.innerHTML = `<i data-lucide="send" class="w-7 h-7 text-amber-400"></i>`;
-            title.textContent = actionType === 'STATUS' ? 'Préparation du message...' : 'Envoi du SMS en cours...';
+            title.textContent = isStatus ? 'Préparation du message...' : 'Envoi en cours...';
             title.className = 'text-lg font-bold text-amber-400';
-            subtitle.textContent = actionType === 'STATUS' ? 'Préparation de la commande pour Big Trap' : 'Envoi de la commande au module Big Trap';
+            subtitle.textContent = isStatus ? 'Préparation de la commande pour Big Trap' : 'Envoi du SMS de fermeture...';
             lucide.createIcons();
-            showToast(actionType === 'STATUS' ? 'Préparation du message de contrôle...' : 'Envoi du SMS en cours...', 'info');
+            showToast(isStatus ? 'Préparation du message de contrôle...' : 'Envoi du SMS...', 'info');
 
             try {
                 const data = await api('/door/command', { method: 'POST', body: JSON.stringify({ action: actionType }) });
@@ -635,7 +633,8 @@
                 progressFill.style.width = '100%';
 
                 if (data.mode === 'sms_link') {
-                    // Mode "État de la porte" (inchangé) : ouverture de l'appli Messages locale
+                    // "État de la porte" : comportement inchangé — ouverture de
+                    // l'appli Messages du téléphone avec la trame pré-remplie.
                     const cleanNumber = data.phone.replace(/[^+\d]/g, '');
                     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
                     const separator = isIOS ? '&' : '?';
@@ -646,6 +645,7 @@
                     title.textContent = 'Message d’état prêt';
                     title.className = 'text-lg font-bold text-cyan-400';
                     subtitle.textContent = `Validez l'envoi dans la messagerie (${timeStr})`;
+                    document.getElementById('user-last-feedback').textContent = `Dernier envoi : ${timeStr}`;
                     lucide.createIcons();
                     showToast('Message de contrôle prêt à envoyer', 'success');
 
@@ -653,17 +653,17 @@
                     const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
                     if (!isMobile) openFallbackModal(data.actionLabel);
                 } else {
-                    // Mode "Fermer la porte" : le serveur a déjà envoyé le SMS réel via OVHcloud
+                    // "Fermer la porte" : le SMS a déjà été envoyé par le serveur.
+                    // On ne fait rien d'autre qu'afficher le résultat.
                     iconBox.className = 'w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center';
                     iconBox.innerHTML = `<i data-lucide="check-circle-2" class="w-7 h-7 text-emerald-400"></i>`;
                     title.textContent = 'SMS envoyé';
                     title.className = 'text-lg font-bold text-emerald-400';
-                    subtitle.textContent = `Commande envoyée au module (${timeStr})`;
+                    subtitle.textContent = `Commande de fermeture envoyée (${timeStr})`;
+                    document.getElementById('user-last-feedback').textContent = `Dernier envoi : ${timeStr}`;
                     lucide.createIcons();
-                    showToast('SMS de commande envoyé avec succès.', 'success');
+                    showToast('SMS de fermeture envoyé avec succès', 'success');
                 }
-
-                document.getElementById('user-last-feedback').textContent = `Dernier envoi : ${timeStr}`;
 
                 setTimeout(() => {
                     progressBar.classList.add('hidden');
@@ -671,14 +671,13 @@
                 }, 900);
             } catch (e) {
                 progressBar.classList.add('hidden');
-                progressFill.style.width = '0%';
                 iconBox.className = 'w-14 h-14 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center';
-                iconBox.innerHTML = `<i data-lucide="alert-circle" class="w-7 h-7 text-rose-400"></i>`;
-                title.textContent = 'Échec de l’envoi';
+                iconBox.innerHTML = `<i data-lucide="x-circle" class="w-7 h-7 text-rose-400"></i>`;
+                title.textContent = isStatus ? 'Échec de la demande' : "Échec de l'envoi";
                 title.className = 'text-lg font-bold text-rose-400';
-                subtitle.textContent = 'Appuyez sur le bouton pour fermer la porte';
+                subtitle.textContent = e.data?.error || 'Une erreur est survenue.';
                 lucide.createIcons();
-                showToast(e.data?.error || 'Erreur lors de l’envoi de la commande.', 'error');
+                showToast(e.data?.error || "Erreur lors de l'envoi.", 'error');
                 await refreshPublicStatus();
                 await refreshCurrentUser();
                 refreshUserView();
