@@ -3,6 +3,7 @@ const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
 const { sign, requireAdmin } = require('../middleware/auth');
+const asyncHandler = require('../middleware/asyncHandler');
 
 const router = express.Router();
 
@@ -11,15 +12,15 @@ const adminLoginLimiter = rateLimit({
   max: 8,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Trop de tentatives. RÃ©essayez plus tard.' },
+  message: { error: 'Trop de tentatives. Réessayez plus tard.' },
 });
 
-router.post('/login', adminLoginLimiter, async (req, res) => {
+router.post('/login', adminLoginLimiter, asyncHandler(async (req, res) => {
   const pin = String(req.body.pin || '');
   const { rows } = await pool.query('SELECT pin_hash FROM admins WHERE id = 1');
   const admin = rows[0];
   if (!admin) {
-    return res.status(500).json({ error: "Compte administrateur non initialisÃ© (vÃ©rifiez ADMIN_INITIAL_PIN au dÃ©marrage)." });
+    return res.status(500).json({ error: "Compte administrateur non initialisé (vérifiez ADMIN_INITIAL_PIN au démarrage)." });
   }
 
   const ok = await bcrypt.compare(pin, admin.pin_hash);
@@ -27,21 +28,20 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
 
   const token = sign({ role: 'admin' }, '2h');
   res.json({ token });
-});
+}));
 
 router.post('/logout', (req, res) => {
-  // Rien Ã  faire cÃ´tÃ© serveur : le client se contente d'oublier son jeton.
   res.json({ ok: true });
 });
 
-// Tout ce qui suit nÃ©cessite une session admin valide
+// Tout ce qui suit nécessite une session admin valide
 router.use(requireAdmin);
 
-router.put('/pin', async (req, res) => {
+router.put('/pin', asyncHandler(async (req, res) => {
   const currentPin = String(req.body.currentPin || '');
   const newPin = String(req.body.newPin || '');
   if (newPin.length < 4) {
-    return res.status(400).json({ error: 'Le nouveau PIN doit faire au moins 4 caractÃ¨res.' });
+    return res.status(400).json({ error: 'Le nouveau PIN doit faire au moins 4 caractères.' });
   }
 
   const { rows } = await pool.query('SELECT pin_hash FROM admins WHERE id = 1');
@@ -51,104 +51,311 @@ router.put('/pin', async (req, res) => {
   const newHash = await bcrypt.hash(newPin, 12);
   await pool.query('UPDATE admins SET pin_hash = $1, updated_at = now() WHERE id = 1', [newHash]);
   res.json({ ok: true });
-});
+}));
 
-// --- Utilisateurs ---
-router.get('/users', async (req, res) => {
-  const { rows } = await pool.query('SELECT id, name, code, status, created_at FROM users ORDER BY created_at DESC');
+// ============================================================
+// Utilisateurs (avec leurs récepteurs accessibles)
+// ============================================================
+
+router.get('/users', asyncHandler(async (req, res) => {
+  const { rows } = await pool.query(`
+    SELECT u.id, u.name, u.code, u.status, u.created_at,
+           COALESCE(
+             json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY r.name)
+             FILTER (WHERE r.id IS NOT NULL), '[]'
+           ) AS receivers
+    FROM users u
+    LEFT JOIN user_receivers ur ON ur.user_id = u.id
+    LEFT JOIN receivers r ON r.id = ur.receiver_id
+    GROUP BY u.id
+    ORDER BY u.created_at DESC
+  `);
   res.json({ users: rows });
-});
+}));
 
-router.post('/users', async (req, res) => {
+router.post('/users', asyncHandler(async (req, res) => {
   const name = String(req.body.name || '').trim();
   const code = String(req.body.code || '').trim();
   const status = req.body.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
+  const receiverIds = Array.isArray(req.body.receiverIds) ? req.body.receiverIds : [];
   if (!name || !code) return res.status(400).json({ error: 'Nom et code requis.' });
 
+  const client = await pool.connect();
   try {
-    const { rows } = await pool.query(
+    await client.query('BEGIN');
+    const { rows } = await client.query(
       'INSERT INTO users (name, code, status) VALUES ($1,$2,$3) RETURNING id, name, code, status, created_at',
       [name, code, status]
     );
-    res.status(201).json({ user: rows[0] });
+    const user = rows[0];
+    for (const rid of receiverIds) {
+      await client.query(
+        'INSERT INTO user_receivers (user_id, receiver_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+        [user.id, rid]
+      );
+    }
+    await client.query('COMMIT');
+    res.status(201).json({ user });
   } catch (e) {
-    if (e.code === '23505') return res.status(409).json({ error: 'Cet identifiant est dÃ©jÃ  attribuÃ©.' });
+    await client.query('ROLLBACK');
+    if (e.code === '23505') return res.status(409).json({ error: 'Cet identifiant est déjà attribué.' });
     throw e;
+  } finally {
+    client.release();
   }
-});
+}));
 
-router.patch('/users/:id', async (req, res) => {
-  const { status } = req.body;
-  if (!['ACTIVE', 'SUSPENDED'].includes(status)) {
-    return res.status(400).json({ error: 'Statut invalide.' });
+router.patch('/users/:id', asyncHandler(async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const fields = [];
+    const values = [];
+    let i = 1;
+
+    if (req.body.status !== undefined) {
+      if (!['ACTIVE', 'SUSPENDED'].includes(req.body.status)) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Statut invalide.' });
+      }
+      fields.push(`status = $${i++}`);
+      values.push(req.body.status);
+    }
+    if (req.body.name !== undefined) {
+      const name = String(req.body.name).trim();
+      if (!name) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Nom requis.' }); }
+      fields.push(`name = $${i++}`);
+      values.push(name);
+    }
+
+    let user;
+    if (fields.length) {
+      fields.push('updated_at = now()');
+      values.push(req.params.id);
+      const { rows } = await client.query(
+        `UPDATE users SET ${fields.join(', ')} WHERE id = $${i} RETURNING id, name, code, status`,
+        values
+      );
+      user = rows[0];
+    } else {
+      const { rows } = await client.query('SELECT id, name, code, status FROM users WHERE id = $1', [req.params.id]);
+      user = rows[0];
+    }
+
+    if (!user) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Utilisateur introuvable.' });
+    }
+
+    if (Array.isArray(req.body.receiverIds)) {
+      await client.query('DELETE FROM user_receivers WHERE user_id = $1', [user.id]);
+      for (const rid of req.body.receiverIds) {
+        await client.query(
+          'INSERT INTO user_receivers (user_id, receiver_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+          [user.id, rid]
+        );
+      }
+    }
+
+    await client.query('COMMIT');
+    res.json({ user });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
   }
-  const { rows } = await pool.query(
-    'UPDATE users SET status = $1, updated_at = now() WHERE id = $2 RETURNING id, name, code, status',
-    [status, req.params.id]
-  );
-  if (!rows[0]) return res.status(404).json({ error: 'Utilisateur introuvable.' });
-  res.json({ user: rows[0] });
-});
+}));
 
-router.delete('/users/:id', async (req, res) => {
+router.delete('/users/:id', asyncHandler(async (req, res) => {
   await pool.query('DELETE FROM users WHERE id = $1', [req.params.id]);
   res.json({ ok: true });
-});
+}));
 
-// --- Configuration du rÃ©cepteur ---
-// Le numÃ©ro n'est jamais renvoyÃ© ici : seulement s'il est configurÃ© ou non.
-router.get('/receiver-config', async (req, res) => {
-  const { rows } = await pool.query(
-    "SELECT (sim_number IS NOT NULL AND sim_number <> '') AS sim_configured, close_cmd_preset, close_cmd, status_cmd, allow_status FROM receiver_config WHERE id = 1"
-  );
-  res.json({ config: rows[0] });
-});
+// ============================================================
+// Récepteurs
+// ============================================================
 
-// RÃ©vÃ©lation ponctuelle du numÃ©ro, protÃ©gÃ©e par une rÃ©-authentification PIN.
-router.post('/receiver-config/reveal', async (req, res) => {
+router.get('/receivers', asyncHandler(async (req, res) => {
+  const { rows } = await pool.query(`
+    SELECT r.id, r.name, r.status_cmd, r.allow_status,
+           (r.sim_number IS NOT NULL AND r.sim_number <> '') AS sim_configured,
+           COALESCE(
+             json_agg(json_build_object('id', f.id, 'label', f.label, 'command', f.command, 'isActive', f.is_active) ORDER BY f.created_at)
+             FILTER (WHERE f.id IS NOT NULL), '[]'
+           ) AS frames
+    FROM receivers r
+    LEFT JOIN receiver_frames f ON f.receiver_id = r.id
+    GROUP BY r.id
+    ORDER BY r.name
+  `);
+  res.json({ receivers: rows });
+}));
+
+router.post('/receivers', asyncHandler(async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const simNumber = String(req.body.simNumber || '').trim();
+  const statusCmd = String(req.body.statusCmd || '').trim() || '#PWD1234#STATUS?';
+  const allowStatus = Boolean(req.body.allowStatus);
+  if (!name || !simNumber) return res.status(400).json({ error: 'Nom et numéro requis.' });
+
+  try {
+    const { rows } = await pool.query(
+      'INSERT INTO receivers (name, sim_number, status_cmd, allow_status) VALUES ($1,$2,$3,$4) RETURNING id, name, status_cmd, allow_status',
+      [name, simNumber, statusCmd, allowStatus]
+    );
+    res.status(201).json({ receiver: { ...rows[0], sim_configured: true, frames: [] } });
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'Ce nom de récepteur est déjà utilisé.' });
+    throw e;
+  }
+}));
+
+router.patch('/receivers/:id', asyncHandler(async (req, res) => {
+  const fields = [];
+  const values = [];
+  let i = 1;
+  if (req.body.name !== undefined) { fields.push(`name = $${i++}`); values.push(String(req.body.name).trim()); }
+  if (req.body.simNumber) { fields.push(`sim_number = $${i++}`); values.push(String(req.body.simNumber).trim()); }
+  if (req.body.statusCmd !== undefined) { fields.push(`status_cmd = $${i++}`); values.push(String(req.body.statusCmd).trim() || '#PWD1234#STATUS?'); }
+  if (req.body.allowStatus !== undefined) { fields.push(`allow_status = $${i++}`); values.push(Boolean(req.body.allowStatus)); }
+  if (!fields.length) return res.status(400).json({ error: 'Rien à mettre à jour.' });
+
+  fields.push('updated_at = now()');
+  values.push(req.params.id);
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE receivers SET ${fields.join(', ')} WHERE id = $${i} RETURNING id, name, status_cmd, allow_status`,
+      values
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Récepteur introuvable.' });
+    res.json({ receiver: rows[0] });
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'Ce nom de récepteur est déjà utilisé.' });
+    throw e;
+  }
+}));
+
+router.delete('/receivers/:id', asyncHandler(async (req, res) => {
+  await pool.query('DELETE FROM receivers WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
+}));
+
+// Révélation ponctuelle du numéro, protégée par ré-authentification PIN.
+router.post('/receivers/:id/reveal', asyncHandler(async (req, res) => {
   const pin = String(req.body.currentPin || '');
   const { rows: arows } = await pool.query('SELECT pin_hash FROM admins WHERE id = 1');
   const ok = await bcrypt.compare(pin, arows[0].pin_hash);
   if (!ok) return res.status(401).json({ error: 'PIN incorrect.' });
 
-  const { rows } = await pool.query('SELECT sim_number FROM receiver_config WHERE id = 1');
-  res.json({ simNumber: rows[0]?.sim_number || '' });
-});
+  const { rows } = await pool.query('SELECT sim_number FROM receivers WHERE id = $1', [req.params.id]);
+  if (!rows[0]) return res.status(404).json({ error: 'Récepteur introuvable.' });
+  res.json({ simNumber: rows[0].sim_number });
+}));
 
-router.put('/receiver-config', async (req, res) => {
-  const { simNumber, closeCmdPreset, closeCmd, statusCmd, allowStatus } = req.body;
-  if (!closeCmd) return res.status(400).json({ error: 'La trame de fermeture est requise.' });
+// ============================================================
+// Trames de fermeture (liées à un récepteur)
+// ============================================================
 
-  if (simNumber) {
-    await pool.query(
-      `UPDATE receiver_config
-       SET sim_number = $1, close_cmd_preset = $2, close_cmd = $3, status_cmd = $4, allow_status = $5, updated_at = now()
-       WHERE id = 1`,
-      [simNumber, closeCmdPreset || null, closeCmd, statusCmd || '#PWD1234#STATUS?', Boolean(allowStatus)]
-    );
-  } else {
-    // Champ laissÃ© vide : on ne touche pas au numÃ©ro dÃ©jÃ  enregistrÃ©.
-    await pool.query(
-      `UPDATE receiver_config
-       SET close_cmd_preset = $1, close_cmd = $2, status_cmd = $3, allow_status = $4, updated_at = now()
-       WHERE id = 1`,
-      [closeCmdPreset || null, closeCmd, statusCmd || '#PWD1234#STATUS?', Boolean(allowStatus)]
-    );
-  }
-  res.json({ ok: true });
-});
-
-// --- Journal d'accÃ¨s ---
-router.get('/logs', async (req, res) => {
+router.get('/receivers/:id/frames', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT id, user_name, user_code, action, status, created_at FROM access_logs ORDER BY created_at DESC LIMIT 200'
+    'SELECT id, label, command, is_active FROM receiver_frames WHERE receiver_id = $1 ORDER BY created_at',
+    [req.params.id]
+  );
+  res.json({ frames: rows });
+}));
+
+router.post('/receivers/:id/frames', asyncHandler(async (req, res) => {
+  const label = String(req.body.label || '').trim();
+  const command = String(req.body.command || '').trim();
+  const isActive = Boolean(req.body.isActive);
+  if (!label || !command) return res.status(400).json({ error: 'Libellé et trame requis.' });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    if (isActive) {
+      await client.query('UPDATE receiver_frames SET is_active = false WHERE receiver_id = $1', [req.params.id]);
+    }
+    const { rows } = await client.query(
+      'INSERT INTO receiver_frames (receiver_id, label, command, is_active) VALUES ($1,$2,$3,$4) RETURNING id, label, command, is_active',
+      [req.params.id, label, command, isActive]
+    );
+    await client.query('COMMIT');
+    res.status(201).json({ frame: rows[0] });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+router.patch('/receivers/:id/frames/:frameId', asyncHandler(async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    if (req.body.isActive === true) {
+      await client.query('UPDATE receiver_frames SET is_active = false WHERE receiver_id = $1', [req.params.id]);
+    }
+
+    const fields = [];
+    const values = [];
+    let i = 1;
+    if (req.body.label !== undefined) { fields.push(`label = $${i++}`); values.push(String(req.body.label).trim()); }
+    if (req.body.command !== undefined) { fields.push(`command = $${i++}`); values.push(String(req.body.command).trim()); }
+    if (req.body.isActive === true) fields.push('is_active = true');
+    if (req.body.isActive === false) fields.push('is_active = false');
+
+    if (!fields.length) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Rien à mettre à jour.' });
+    }
+
+    fields.push('updated_at = now()');
+    values.push(req.params.frameId, req.params.id);
+
+    const { rows } = await client.query(
+      `UPDATE receiver_frames SET ${fields.join(', ')} WHERE id = $${i} AND receiver_id = $${i + 1} RETURNING id, label, command, is_active`,
+      values
+    );
+    if (!rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Trame introuvable.' });
+    }
+
+    await client.query('COMMIT');
+    res.json({ frame: rows[0] });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+router.delete('/receivers/:id/frames/:frameId', asyncHandler(async (req, res) => {
+  await pool.query('DELETE FROM receiver_frames WHERE id = $1 AND receiver_id = $2', [req.params.frameId, req.params.id]);
+  res.json({ ok: true });
+}));
+
+// ============================================================
+// Journal d'accès
+// ============================================================
+
+router.get('/logs', asyncHandler(async (req, res) => {
+  const { rows } = await pool.query(
+    'SELECT id, user_name, user_code, receiver_name, action, status, created_at FROM access_logs ORDER BY created_at DESC LIMIT 200'
   );
   res.json({ logs: rows });
-});
+}));
 
-router.delete('/logs', async (req, res) => {
+router.delete('/logs', asyncHandler(async (req, res) => {
   await pool.query('DELETE FROM access_logs');
   res.json({ ok: true });
-});
+}));
 
 module.exports = router;
