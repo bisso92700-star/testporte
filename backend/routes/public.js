@@ -4,6 +4,7 @@ const pool = require('../db');
 const { sign, requireUser } = require('../middleware/auth');
 const { sendSms } = require('../ovhSms');
 const asyncHandler = require('../middleware/asyncHandler');
+const { hashCode } = require('../utils/codeHash');
 
 const router = express.Router();
 
@@ -25,10 +26,13 @@ const commandLimiter = rateLimit({
   message: { error: 'Trop de commandes envoyées. Patientez une minute.' },
 });
 
+// Le code utilisateur n'est jamais écrit en clair nulle part, y compris dans
+// le journal d'accès : seul le nom (déjà nominatif) est conservé pour la
+// traçabilité.
 async function logAccess(user, action, status, receiver) {
   await pool.query(
-    'INSERT INTO access_logs (user_id, user_name, user_code, receiver_id, receiver_name, action, status) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-    [user.id, user.name, user.code, receiver?.id || null, receiver?.name || null, action, status]
+    'INSERT INTO access_logs (user_id, user_name, receiver_id, receiver_name, action, status) VALUES ($1,$2,$3,$4,$5,$6)',
+    [user.id, user.name, receiver?.id || null, receiver?.name || null, action, status]
   );
 }
 
@@ -36,14 +40,15 @@ router.post('/login', loginLimiter, asyncHandler(async (req, res) => {
   const code = String(req.body.code || '').trim();
   if (!code) return res.status(400).json({ error: 'Code requis.' });
 
+  const codeHash = hashCode(code);
   const { rows } = await pool.query(
-    'SELECT id, name, code, status FROM users WHERE LOWER(code) = LOWER($1)',
-    [code]
+    'SELECT id, name, status, token_version FROM users WHERE code_hash = $1',
+    [codeHash]
   );
   const user = rows[0];
   if (!user) return res.status(404).json({ error: 'Identifiant inconnu.' });
 
-  const token = sign({ role: 'user', sub: user.id }, '30d');
+  const token = sign({ role: 'user', sub: user.id, tv: user.token_version }, '30d');
   res.json({ token, id: user.id, name: user.name, status: user.status });
 }));
 
@@ -52,9 +57,7 @@ router.post('/logout', (req, res) => {
 });
 
 router.get('/me', requireUser, asyncHandler(async (req, res) => {
-  const { rows } = await pool.query('SELECT id, name, status FROM users WHERE id = $1', [req.userId]);
-  if (!rows[0]) return res.status(404).json({ user: null });
-  res.json({ user: rows[0] });
+  res.json({ user: { id: req.user.id, name: req.user.name, status: req.user.status } });
 }));
 
 // Récepteurs auxquels l'utilisateur connecté a accès (pour sa liste déroulante)
@@ -78,9 +81,7 @@ router.post('/door/command', commandLimiter, requireUser, asyncHandler(async (re
   const receiverId = req.body.receiverId;
   if (!receiverId) return res.status(400).json({ error: 'Récepteur requis.' });
 
-  const { rows: urows } = await pool.query('SELECT id, name, code, status FROM users WHERE id = $1', [req.userId]);
-  const user = urows[0];
-  if (!user) return res.status(401).json({ error: 'Utilisateur introuvable.' });
+  const user = req.user;
 
   const { rows: rrows } = await pool.query(
     `SELECT r.id, r.name, r.sim_number, r.status_cmd, r.allow_status
