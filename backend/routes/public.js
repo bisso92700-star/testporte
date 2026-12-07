@@ -2,6 +2,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const pool = require('../db');
 const { sign, requireUser } = require('../middleware/auth');
+const { sendSms } = require('../ovhSms');
 
 const router = express.Router();
 
@@ -12,7 +13,7 @@ const loginLimiter = rateLimit({
   max: 15,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Trop de tentatives. RÃ©essayez dans quelques minutes.' },
+  message: { error: 'Trop de tentatives. Réessayez dans quelques minutes.' },
 });
 
 const commandLimiter = rateLimit({
@@ -20,8 +21,11 @@ const commandLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Trop de commandes envoyÃ©es. Patientez une minute.' },
+  message: { error: 'Trop de commandes envoyées. Patientez une minute.' },
 });
+
+// Contenu fixe du SMS envoyé lors d'une fermeture de porte.
+const SMS_FIXED_MESSAGE = '#TEST_ENVOI_SMS_123#';
 
 async function logAccess(user, action, status) {
   await pool.query(
@@ -30,7 +34,7 @@ async function logAccess(user, action, status) {
   );
 }
 
-// Ã‰tat public minimal (jamais le numÃ©ro du module ni aucun secret)
+// État public minimal (jamais le numéro du module ni aucun secret)
 router.get('/status', async (req, res) => {
   const { rows } = await pool.query(
     "SELECT (sim_number IS NOT NULL AND sim_number <> '') AS ready, allow_status FROM receiver_config WHERE id = 1"
@@ -55,7 +59,6 @@ router.post('/login', loginLimiter, async (req, res) => {
 });
 
 router.post('/logout', (req, res) => {
-  // Rien Ã  faire cÃ´tÃ© serveur : le client se contente d'oublier son jeton.
   res.json({ ok: true });
 });
 
@@ -65,8 +68,15 @@ router.get('/me', requireUser, async (req, res) => {
   res.json({ user: rows[0] });
 });
 
-// DÃ©clenchement de la commande : on revÃ©rifie TOUJOURS en base (jamais le
-// seul contenu du cookie) que l'utilisateur est bien actif au moment de l'appel.
+// Déclenchement de la commande. On revérifie TOUJOURS en base (jamais le
+// seul contenu du jeton) que l'utilisateur est bien actif au moment de l'appel.
+//
+// - action = 'CLOSE' : le serveur envoie lui-même un vrai SMS via l'API
+//   OVHcloud, au numéro configuré par l'admin, avec un contenu fixe. Le
+//   client n'ouvre plus aucune application de messagerie : il reçoit juste
+//   la confirmation (ou l'échec) de l'envoi.
+// - action = 'STATUS' : comportement inchangé, le client ouvre son appli
+//   Messages avec la trame de demande d'état pré-remplie.
 router.post('/door/command', commandLimiter, requireUser, async (req, res) => {
   const action = req.body.action === 'STATUS' ? 'STATUS' : 'CLOSE';
 
@@ -75,8 +85,8 @@ router.post('/door/command', commandLimiter, requireUser, async (req, res) => {
   if (!user) return res.status(401).json({ error: 'Utilisateur introuvable.' });
 
   if (user.status !== 'ACTIVE') {
-    await logAccess(user, action === 'STATUS' ? 'Demande Ã©tat de la porte' : 'Fermeture de la porte', 'RefusÃ© (suspendu)');
-    return res.status(403).json({ error: "AccÃ¨s non autorisÃ© - Contactez l'administrateur." });
+    await logAccess(user, action === 'STATUS' ? 'Demande état de la porte' : 'Fermeture de la porte', 'Refusé (suspendu)');
+    return res.status(403).json({ error: "Accès non autorisé - Contactez l'administrateur." });
   }
 
   const { rows: crows } = await pool.query(
@@ -84,21 +94,29 @@ router.post('/door/command', commandLimiter, requireUser, async (req, res) => {
   );
   const cfg = crows[0];
   if (!cfg || !cfg.sim_number) {
-    return res.status(409).json({ error: "Module rÃ©cepteur non configurÃ© - Contactez l'administrateur." });
-  }
-  if (action === 'STATUS' && !cfg.allow_status) {
-    return res.status(403).json({ error: "Fonction Ã©tat de la porte dÃ©sactivÃ©e." });
+    return res.status(409).json({ error: "Module récepteur non configuré - Contactez l'administrateur." });
   }
 
-  const command = action === 'STATUS' ? cfg.status_cmd : cfg.close_cmd;
-  const actionLabel = action === 'STATUS' ? 'Demande Ã©tat de la porte' : 'Fermeture de la porte';
+  if (action === 'STATUS') {
+    if (!cfg.allow_status) {
+      return res.status(403).json({ error: 'Fonction état de la porte désactivée.' });
+    }
+    const actionLabel = 'Demande état de la porte';
+    await logAccess(user, actionLabel, 'Message préparé');
+    return res.json({ mode: 'sms_link', phone: cfg.sim_number, command: cfg.status_cmd, actionLabel });
+  }
 
-  await logAccess(user, actionLabel, 'Message prÃ©parÃ©');
-
-  // Le numÃ©ro n'est transmis qu'Ã  un utilisateur authentifiÃ© et actif, au
-  // moment prÃ©cis de l'action (nÃ©cessaire pour construire le SMS depuis son
-  // tÃ©lÃ©phone), et chaque remise est journalisÃ©e cÃ´tÃ© serveur.
-  res.json({ phone: cfg.sim_number, command, actionLabel });
+  // action === 'CLOSE'
+  const actionLabel = 'Fermeture de la porte';
+  try {
+    await sendSms(cfg.sim_number, SMS_FIXED_MESSAGE);
+    await logAccess(user, actionLabel, 'SMS envoyé');
+    return res.json({ mode: 'sent', actionLabel });
+  } catch (e) {
+    console.error('Erreur envoi SMS OVHcloud:', e);
+    await logAccess(user, actionLabel, 'Échec envoi SMS');
+    return res.status(502).json({ error: "Échec de l'envoi du SMS. Réessayez plus tard." });
+  }
 });
 
 module.exports = router;
