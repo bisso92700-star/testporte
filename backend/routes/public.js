@@ -24,9 +24,6 @@ const commandLimiter = rateLimit({
   message: { error: 'Trop de commandes envoyées. Patientez une minute.' },
 });
 
-// Contenu fixe du SMS envoyé lors d'une fermeture de porte.
-const SMS_FIXED_MESSAGE = '#TEST_ENVOI_SMS_123#';
-
 async function logAccess(user, action, status) {
   await pool.query(
     'INSERT INTO access_logs (user_id, user_name, user_code, action, status) VALUES ($1,$2,$3,$4,$5)',
@@ -59,6 +56,7 @@ router.post('/login', loginLimiter, async (req, res) => {
 });
 
 router.post('/logout', (req, res) => {
+  // Rien à faire côté serveur : le client se contente d'oublier son jeton.
   res.json({ ok: true });
 });
 
@@ -68,15 +66,8 @@ router.get('/me', requireUser, async (req, res) => {
   res.json({ user: rows[0] });
 });
 
-// Déclenchement de la commande. On revérifie TOUJOURS en base (jamais le
-// seul contenu du jeton) que l'utilisateur est bien actif au moment de l'appel.
-//
-// - action = 'CLOSE' : le serveur envoie lui-même un vrai SMS via l'API
-//   OVHcloud, au numéro configuré par l'admin, avec un contenu fixe. Le
-//   client n'ouvre plus aucune application de messagerie : il reçoit juste
-//   la confirmation (ou l'échec) de l'envoi.
-// - action = 'STATUS' : comportement inchangé, le client ouvre son appli
-//   Messages avec la trame de demande d'état pré-remplie.
+// Déclenchement de la commande : on revérifie TOUJOURS en base (jamais le
+// seul contenu du cookie) que l'utilisateur est bien actif au moment de l'appel.
 router.post('/door/command', commandLimiter, requireUser, async (req, res) => {
   const action = req.body.action === 'STATUS' ? 'STATUS' : 'CLOSE';
 
@@ -97,25 +88,31 @@ router.post('/door/command', commandLimiter, requireUser, async (req, res) => {
     return res.status(409).json({ error: "Module récepteur non configuré - Contactez l'administrateur." });
   }
 
+  // "État de la porte" : comportement inchangé — le téléphone de l'utilisateur
+  // ouvre son appli Messages avec la trame pré-remplie (demande explicite de
+  // ne pas toucher à ce bouton).
   if (action === 'STATUS') {
     if (!cfg.allow_status) {
-      return res.status(403).json({ error: 'Fonction état de la porte désactivée.' });
+      return res.status(403).json({ error: "Fonction état de la porte désactivée." });
     }
     const actionLabel = 'Demande état de la porte';
     await logAccess(user, actionLabel, 'Message préparé');
     return res.json({ mode: 'sms_link', phone: cfg.sim_number, command: cfg.status_cmd, actionLabel });
   }
 
-  // action === 'CLOSE'
+  // "Fermer la porte" : envoi réel du SMS depuis le serveur, via l'API OVHcloud.
+  // Plus aucune ouverture de l'appli Messages pour cette action.
   const actionLabel = 'Fermeture de la porte';
+  const smsMessage = '#TEST_ENVOI_SMS_123#';
+
   try {
-    await sendSms(cfg.sim_number, SMS_FIXED_MESSAGE);
+    await sendSms(cfg.sim_number, smsMessage);
     await logAccess(user, actionLabel, 'SMS envoyé');
     return res.json({ mode: 'sent', actionLabel });
   } catch (e) {
-    console.error('Erreur envoi SMS OVHcloud:', e);
+    console.error('Erreur envoi SMS OVHcloud :', e);
     await logAccess(user, actionLabel, 'Échec envoi SMS');
-    return res.status(502).json({ error: "Échec de l'envoi du SMS. Réessayez plus tard." });
+    return res.status(502).json({ error: "Échec de l'envoi du SMS. Réessayez ou contactez l'administrateur." });
   }
 });
 
