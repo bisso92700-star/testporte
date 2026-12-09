@@ -265,7 +265,7 @@
                 </button>
             </div>
 
-            <div class="grid grid-cols-4 gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
+            <div class="grid grid-cols-5 gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
                 <button onclick="switchAdminSubTab('users')" id="admin-tab-users" class="py-2 px-1.5 rounded-lg text-[11px] font-semibold bg-cyan-600 text-white transition flex items-center justify-center gap-1">
                     <i data-lucide="users" class="w-3.5 h-3.5"></i><span>Utilisateurs</span>
                 </button>
@@ -277,6 +277,9 @@
                 </button>
                 <button onclick="switchAdminSubTab('comm')" id="admin-tab-comm" class="py-2 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1">
                     <i data-lucide="megaphone" class="w-3.5 h-3.5"></i><span>Communication</span>
+                </button>
+                <button onclick="switchAdminSubTab('credits')" id="admin-tab-credits" class="py-2 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1">
+                    <i data-lucide="coins" class="w-3.5 h-3.5"></i><span>Crédits</span>
                 </button>
             </div>
 
@@ -450,6 +453,31 @@
                 <div id="admin-comm-list" class="space-y-3"></div>
             </div>
 
+            <!-- SOUS-SECTION E : CRÉDITS RESTANTS -->
+            <div id="admin-sub-credits" class="hidden space-y-4 pb-6">
+                <div class="glass-panel rounded-2xl p-4 space-y-2.5">
+                    <span class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                        <i data-lucide="coins" class="w-3.5 h-3.5"></i><span>Crédits SMS restants</span>
+                    </span>
+                    <div id="admin-credits-status" class="text-xs text-slate-300">
+                        Chargement des crédits restants…
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-4 space-y-2.5">
+                    <span class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                        <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i><span>Packs SMS disponibles à l'achat</span>
+                    </span>
+                    <div id="admin-credit-packs" class="space-y-1.5 text-xs">
+                        <p class="text-slate-400">Chargement des tarifs…</p>
+                    </div>
+                    <a href="https://www.ovhcloud.com/fr/sms/prices/" target="_blank" rel="noopener"
+                        class="mt-1 w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-600/20 transition">
+                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i><span>Acheter des crédits SMS sur OVHcloud</span>
+                    </a>
+                </div>
+            </div>
+
         </section>
 
     </div>
@@ -507,7 +535,7 @@
         // ==========================================================
         // CONFIGURATION : adresse de votre API backend (Render)
         // ==========================================================
-        const API_BASE = 'https://testporte.onrender.com/api'; // <-- à remplacer après déploiement
+        const API_BASE = 'https://VOTRE-BACKEND.onrender.com/api'; // <-- à remplacer après déploiement
 
         let currentUser = null;         // { id, name, status } ou null
         let myReceivers = [];           // récepteurs accessibles à l'utilisateur connecté
@@ -906,7 +934,7 @@
 
         function switchAdminSubTab(subTab) {
             if (!isAdminAuthenticated) return;
-            ['users', 'receiver', 'logs', 'comm'].forEach(tab => {
+            ['users', 'receiver', 'logs', 'comm', 'credits'].forEach(tab => {
                 const section = document.getElementById(`admin-sub-${tab}`);
                 const btn = document.getElementById(`admin-tab-${tab}`);
                 if (tab === subTab) {
@@ -921,6 +949,7 @@
             if (subTab === 'users') renderAdminUsers();
             if (subTab === 'receiver') renderAdminReceivers();
             if (subTab === 'comm') renderAdminComm();
+            if (subTab === 'credits') renderAdminCredits();
         }
 
         async function refreshAdminPanel() {
@@ -1684,6 +1713,46 @@
             }).join('');
 
             lucide.createIcons();
+        }
+
+        async function renderAdminCredits() {
+            const statusEl = document.getElementById('admin-credits-status');
+            const packsEl = document.getElementById('admin-credit-packs');
+
+            statusEl.innerHTML = '<span class="text-slate-400">Chargement des crédits restants…</span>';
+            packsEl.innerHTML = '<p class="text-slate-400">Chargement des tarifs…</p>';
+
+            try {
+                const data = await api('/admin/sms-credits');
+                statusEl.innerHTML = `Dans votre forfait, il vous reste <strong class="text-red-500 font-bold text-base">${data.credits}</strong> crédit${data.credits > 1 ? 's' : ''}`;
+            } catch (e) {
+                if (handleAdminAuthError(e)) return;
+                statusEl.innerHTML = `<span class="text-rose-400">${escapeHtml(e.data && e.data.error ? e.data.error : 'Impossible de récupérer les crédits restants auprès d’OVHcloud.')}</span>`;
+            }
+
+            try {
+                const data = await api('/admin/sms-pack-prices');
+                const rows = data.packs.map(p => {
+                    if (!p.priceTtc && !p.priceHt) {
+                        return `
+                            <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900 border border-slate-800">
+                                <span class="text-slate-300">${p.credits.toLocaleString('fr-FR')} crédits</span>
+                                <span class="text-slate-500 text-[11px]">Indisponible</span>
+                            </div>
+                        `;
+                    }
+                    return `
+                        <div class="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900 border border-slate-800">
+                            <span class="text-slate-300">${p.credits.toLocaleString('fr-FR')} crédits</span>
+                            <span class="text-cyan-300 font-semibold">${p.priceTtc || p.priceHt}</span>
+                        </div>
+                    `;
+                }).join('');
+                packsEl.innerHTML = rows || '<p class="text-slate-400">Aucun tarif disponible pour le moment.</p>';
+            } catch (e) {
+                if (handleAdminAuthError(e)) return;
+                packsEl.innerHTML = `<p class="text-rose-400">${escapeHtml(e.data && e.data.error ? e.data.error : 'Impossible de récupérer les tarifs des packs SMS auprès d’OVHcloud.')}</p>`;
+            }
         }
 
         // --- UTILITAIRES ---
