@@ -5,7 +5,7 @@ const pool = require('../db');
 const { sign, requireAdmin } = require('../middleware/auth');
 const asyncHandler = require('../middleware/asyncHandler');
 const { hashCode } = require('../utils/codeHash');
-const { getRemainingCredits, getCreditPackPrices } = require('../ovhSms');
+const { getRemainingCredits, getCreditPackPrices, getInvoices } = require('../ovhSms');
 
 const MIN_USER_CODE_LENGTH = 6;
 
@@ -543,6 +543,16 @@ router.get('/sms-pack-prices', asyncHandler(async (req, res) => {
     res.json({ packs });
   } catch (e) {
     res.status(502).json({ error: `Impossible de récupérer les tarifs des packs SMS auprès d'OVHcloud : ${e.message}` });
+  }
+}));
+
+router.get('/invoices', asyncHandler(async (req, res) => {
+  try {
+    const invoices = await getInvoices();
+    res.json({ invoices });
+  } catch (e) {
+    console.error('Erreur /admin/invoices :', e);
+    res.status(502).json({ error: `Impossible de récupérer les factures auprès d'OVHcloud : ${e.message}` });
   }
 }));
 
