@@ -120,27 +120,42 @@ async function getRemainingCredits() {
 // (cf. https://www.ovhcloud.com/fr/sms/prices/).
 const SMS_PACK_SIZES = [100, 500, 1000, 5000, 10000, 50000, 100000, 500000];
 
+// Les tarifs des packs changent rarement : on les garde en mémoire 1 heure
+// pour que l'onglet "Crédits" s'affiche instantanément après le premier
+// chargement, plutôt que de refaire 8 appels à OVH à chaque ouverture.
+const PACK_PRICES_CACHE_MS = 60 * 60 * 1000;
+let cachedPackPrices = null;
+let cachedPackPricesAt = 0;
+
 // Tarifs en direct des packs SMS via l'API OVHcloud.
 // POST /order/sms/{serviceName}/credits renvoie le prix (HT/TTC) pour une
 // quantité de crédits donnée, ainsi qu'un lien de commande.
 async function getCreditPackPrices() {
+  if (cachedPackPrices && (Date.now() - cachedPackPricesAt) < PACK_PRICES_CACHE_MS) {
+    return cachedPackPrices;
+  }
+
   const serviceName = await getServiceName();
-  const results = [];
-  for (const quantity of SMS_PACK_SIZES) {
+  // Les 8 paliers sont interrogés en parallèle (plutôt qu'un par un) pour
+  // éviter de cumuler les temps d'aller-retour réseau vers l'API OVH.
+  const results = await Promise.all(SMS_PACK_SIZES.map(async (quantity) => {
     try {
       const quote = await ovhRequest('POST', `/order/sms/${serviceName}/credits`, { quantity });
-      results.push({
+      return {
         credits: quantity,
         priceHt: quote && quote.prices && quote.prices.withoutTax ? quote.prices.withoutTax.text : null,
         priceTtc: quote && quote.prices && quote.prices.withTax ? quote.prices.withTax.text : null,
         orderUrl: quote && quote.url ? quote.url : null,
-      });
+      };
     } catch (e) {
       // Si un palier précis échoue (ex: quantité non proposée par OVH pour
       // ce compte), on l'ignore plutôt que de faire échouer tout le tableau.
-      results.push({ credits: quantity, priceHt: null, priceTtc: null, orderUrl: null, error: e.message });
+      return { credits: quantity, priceHt: null, priceTtc: null, orderUrl: null, error: e.message };
     }
-  }
+  }));
+
+  cachedPackPrices = results;
+  cachedPackPricesAt = Date.now();
   return results;
 }
 
