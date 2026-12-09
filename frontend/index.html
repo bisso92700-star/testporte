@@ -266,20 +266,20 @@
             </div>
 
             <div class="grid grid-cols-5 gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
-                <button onclick="switchAdminSubTab('users')" id="admin-tab-users" class="py-2 px-1.5 rounded-lg text-[11px] font-semibold bg-cyan-600 text-white transition flex items-center justify-center gap-1">
-                    <i data-lucide="users" class="w-3.5 h-3.5"></i><span>Utilisateurs</span>
+                <button onclick="switchAdminSubTab('users')" id="admin-tab-users" class="py-2 px-1 rounded-lg text-[10px] font-semibold bg-cyan-600 text-white transition flex flex-col items-center justify-center gap-0.5 min-w-0">
+                    <i data-lucide="users" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate max-w-full">Utilisateurs</span>
                 </button>
-                <button onclick="switchAdminSubTab('receiver')" id="admin-tab-receiver" class="py-2 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1">
-                    <i data-lucide="settings-2" class="w-3.5 h-3.5"></i><span>Récepteurs</span>
+                <button onclick="switchAdminSubTab('receiver')" id="admin-tab-receiver" class="py-2 px-1 rounded-lg text-[10px] font-medium text-slate-400 hover:text-white transition flex flex-col items-center justify-center gap-0.5 min-w-0">
+                    <i data-lucide="settings-2" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate max-w-full">Récepteurs</span>
                 </button>
-                <button onclick="switchAdminSubTab('logs')" id="admin-tab-logs" class="py-2 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1">
-                    <i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i><span>Journal</span>
+                <button onclick="switchAdminSubTab('logs')" id="admin-tab-logs" class="py-2 px-1 rounded-lg text-[10px] font-medium text-slate-400 hover:text-white transition flex flex-col items-center justify-center gap-0.5 min-w-0">
+                    <i data-lucide="clipboard-list" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate max-w-full">Journal</span>
                 </button>
-                <button onclick="switchAdminSubTab('comm')" id="admin-tab-comm" class="py-2 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1">
-                    <i data-lucide="megaphone" class="w-3.5 h-3.5"></i><span>Communication</span>
+                <button onclick="switchAdminSubTab('comm')" id="admin-tab-comm" class="py-2 px-1 rounded-lg text-[10px] font-medium text-slate-400 hover:text-white transition flex flex-col items-center justify-center gap-0.5 min-w-0">
+                    <i data-lucide="megaphone" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate max-w-full">Alerte</span>
                 </button>
-                <button onclick="switchAdminSubTab('credits')" id="admin-tab-credits" class="py-2 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1">
-                    <i data-lucide="coins" class="w-3.5 h-3.5"></i><span>Crédits</span>
+                <button onclick="switchAdminSubTab('credits')" id="admin-tab-credits" class="py-2 px-1 rounded-lg text-[10px] font-medium text-slate-400 hover:text-white transition flex flex-col items-center justify-center gap-0.5 min-w-0">
+                    <i data-lucide="coins" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate max-w-full">Crédits</span>
                 </button>
             </div>
 
@@ -939,10 +939,10 @@
                 const btn = document.getElementById(`admin-tab-${tab}`);
                 if (tab === subTab) {
                     section.classList.remove('hidden');
-                    btn.className = 'py-2 px-1.5 rounded-lg text-[11px] font-semibold bg-cyan-600 text-white transition flex items-center justify-center gap-1';
+                    btn.className = 'py-2 px-1 rounded-lg text-[10px] font-semibold bg-cyan-600 text-white transition flex flex-col items-center justify-center gap-0.5 min-w-0';
                 } else {
                     section.classList.add('hidden');
-                    btn.className = 'py-2 px-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition flex items-center justify-center gap-1';
+                    btn.className = 'py-2 px-1 rounded-lg text-[10px] font-medium text-slate-400 hover:text-white transition flex flex-col items-center justify-center gap-0.5 min-w-0';
                 }
             });
             if (subTab === 'logs') renderAdminLogs();
