@@ -156,7 +156,7 @@ router.post('/door/command', commandLimiter, requireUser, asyncHandler(async (re
     });
   }
 
-  // "Fermer la porte" : envoi réel du SMS depuis le serveur, avec la trame
+  // "Fermer la porte" : envoi réel de la commande depuis le serveur, avec la trame
   // active de CE récepteur, via l'API OVHcloud.
   const { rows: frows } = await pool.query(
     'SELECT command FROM receiver_frames WHERE receiver_id = $1 AND is_active = true LIMIT 1',
@@ -171,12 +171,12 @@ router.post('/door/command', commandLimiter, requireUser, asyncHandler(async (re
 
   try {
     await sendSms(receiver.sim_number, frame.command);
-    await logAccess(user, actionLabelBase, 'SMS envoyé', receiver);
+    await logAccess(user, actionLabelBase, 'Commande envoyée', receiver);
     return res.json({ mode: 'sent', actionLabel: actionLabelBase, receiverName: receiver.name });
   } catch (e) {
-    console.error('Erreur envoi SMS OVHcloud :', e.message);
-    await logAccess(user, actionLabelBase, 'Échec envoi SMS', receiver);
-    return res.status(502).json({ error: "Échec de l'envoi du SMS. Réessayez ou contactez l'administrateur." });
+    console.error('Erreur envoi de la commande OVHcloud :', e.message);
+    await logAccess(user, actionLabelBase, 'Échec envoi Commande', receiver);
+    return res.status(502).json({ error: "Échec de l'envoi de la commande. Réessayez ou contactez l'administrateur." });
   }
 }));
 
