@@ -97,10 +97,14 @@ async function sendSms(toNumber, message) {
   return ovhRequest('POST', `/sms/${serviceName}/jobs`, {
     message,
     receivers: [toNumber],
-    sender: process.env.OVH_SMS_SENDER || 'BIGTRAP',
+    // senderForResponse=true : OVH choisit automatiquement un numéro
+    // d'expéditeur capable de recevoir une réponse, sans qu'on ait besoin
+    // de déclarer/valider un nom d'expéditeur (sender) au préalable — utile
+    // notamment car certains opérateurs bloquent silencieusement les SMS
+    // envoyés avec un expéditeur alphanumérique non reconnu.
     noStopClause: true,
     priority: 'high',
-    senderForResponse: false,
+    senderForResponse: true,
   });
 }
 
