@@ -146,7 +146,7 @@ router.post('/door/command', commandLimiter, requireUser, asyncHandler(async (re
     if (!receiver.allow_status) {
       return res.status(403).json({ error: 'Fonction état de la porte désactivée pour ce récepteur.' });
     }
-    await logAccess(user, actionLabelBase, 'Message préparé', receiver);
+    await logAccess(user, actionLabelBase, 'Commande préparée', receiver);
     return res.json({
       mode: 'sms_link',
       phone: receiver.sim_number,
