@@ -423,16 +423,16 @@
                             placeholder="Ex: Maintenance du portail prévue ce soir de 22h à 23h."
                             class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"></textarea>
                     </div>
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div class="min-w-0">
                             <label class="block text-[11px] text-slate-400 mb-1">Début de validité *</label>
                             <input type="datetime-local" id="new-comm-start" required
-                                class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">
+                                class="w-full min-w-0 px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">
                         </div>
-                        <div>
+                        <div class="min-w-0">
                             <label class="block text-[11px] text-slate-400 mb-1">Fin de validité *</label>
                             <input type="datetime-local" id="new-comm-end" required
-                                class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">
+                                class="w-full min-w-0 px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">
                         </div>
                     </div>
                     <label class="flex items-center gap-1.5 text-[11px] text-slate-300">
@@ -1684,14 +1684,14 @@
 
                     <div id="comm-edit-${m.id}" class="hidden space-y-2 pt-2 border-t border-slate-800/80">
                         <textarea id="comm-edit-text-${m.id}" maxlength="500" rows="2" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">${escapeHtml(m.message)}</textarea>
-                        <div class="grid grid-cols-2 gap-2">
-                            <div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div class="min-w-0">
                                 <label class="block text-[11px] text-slate-400 mb-1">Début</label>
-                                <input type="datetime-local" id="comm-edit-start-${m.id}" value="${toDatetimeLocalValue(starts)}" class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white">
+                                <input type="datetime-local" id="comm-edit-start-${m.id}" value="${toDatetimeLocalValue(starts)}" class="w-full min-w-0 px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white">
                             </div>
-                            <div>
+                            <div class="min-w-0">
                                 <label class="block text-[11px] text-slate-400 mb-1">Fin</label>
-                                <input type="datetime-local" id="comm-edit-end-${m.id}" value="${toDatetimeLocalValue(ends)}" class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white">
+                                <input type="datetime-local" id="comm-edit-end-${m.id}" value="${toDatetimeLocalValue(ends)}" class="w-full min-w-0 px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white">
                             </div>
                         </div>
                         <label class="flex items-center gap-1.5 text-[11px] text-slate-300">
