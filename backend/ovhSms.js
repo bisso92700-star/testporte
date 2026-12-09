@@ -168,39 +168,57 @@ const MOIS_FR = [
 // seulement SMS) : GET /me/bill renvoie la liste des identifiants de
 // factures, puis GET /me/bill/{billId} le détail de chacune (date, montant
 // TTC, lien PDF de téléchargement).
+const INVOICES_CACHE_MS = 15 * 60 * 1000;
+let cachedInvoices = null;
+let cachedInvoicesAt = 0;
+
+async function fetchBillDetail(billId) {
+  try {
+    const bill = await ovhRequest('GET', `/me/bill/${billId}`);
+    const date = bill && bill.date ? bill.date : null;
+    let label = `Facture OVHcloud`;
+    if (date) {
+      const d = new Date(date);
+      if (!isNaN(d)) label = `Facture OVHcloud – ${MOIS_FR[d.getMonth()]} ${d.getFullYear()}`;
+    }
+    return {
+      billId,
+      label,
+      date,
+      priceTtc: bill && bill.priceWithTax && bill.priceWithTax.text ? bill.priceWithTax.text : null,
+      pdfUrl: (bill && (bill.pdfUrl || bill.url)) || null,
+    };
+  } catch (e) {
+    return { billId, label: 'Facture OVHcloud', date: null, priceTtc: null, pdfUrl: null, error: e.message };
+  }
+}
+
 async function getInvoices() {
+  if (cachedInvoices && (Date.now() - cachedInvoicesAt) < INVOICES_CACHE_MS) {
+    return cachedInvoices;
+  }
+
   const billIds = await ovhRequest('GET', '/me/bill');
   if (!Array.isArray(billIds) || billIds.length === 0) return [];
 
-  // On limite le nombre de factures détaillées récupérées pour éviter un
-  // trop grand nombre d'appels à l'API sur un compte ancien ; l'API ne
-  // garantissant pas l'ordre de la liste, on prend un peu de marge (80)
-  // puis on trie par date avant de ne garder que les plus récentes.
-  const idsToFetch = billIds.slice(-80);
-
-  const details = await Promise.all(idsToFetch.map(async (billId) => {
-    try {
-      const bill = await ovhRequest('GET', `/me/bill/${billId}`);
-      const date = bill && bill.date ? bill.date : null;
-      let label = `Facture OVHcloud`;
-      if (date) {
-        const d = new Date(date);
-        if (!isNaN(d)) label = `Facture OVHcloud – ${MOIS_FR[d.getMonth()]} ${d.getFullYear()}`;
-      }
-      return {
-        billId,
-        label,
-        date,
-        priceTtc: bill && bill.priceWithTax && bill.priceWithTax.text ? bill.priceWithTax.text : null,
-        pdfUrl: (bill && (bill.pdfUrl || bill.url)) || null,
-      };
-    } catch (e) {
-      return { billId, label: 'Facture OVHcloud', date: null, priceTtc: null, pdfUrl: null, error: e.message };
-    }
-  }));
+  // On ne garde qu'un nombre raisonnable de factures récentes (l'API ne
+  // garantissant pas l'ordre de la liste, on prend un peu de marge) et on
+  // les récupère par petits groupes plutôt que toutes en même temps, pour
+  // éviter d'être limité par OVH ou de dépasser le délai d'attente de Render.
+  const idsToFetch = billIds.slice(-24);
+  const BATCH_SIZE = 6;
+  const details = [];
+  for (let i = 0; i < idsToFetch.length; i += BATCH_SIZE) {
+    const batch = idsToFetch.slice(i, i + BATCH_SIZE);
+    const batchResults = await Promise.all(batch.map(fetchBillDetail));
+    details.push(...batchResults);
+  }
 
   details.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  return details.slice(0, 36);
+
+  cachedInvoices = details;
+  cachedInvoicesAt = Date.now();
+  return details;
 }
 
 module.exports = { sendSms, getRemainingCredits, getCreditPackPrices, getInvoices };
