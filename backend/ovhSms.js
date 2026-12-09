@@ -104,4 +104,44 @@ async function sendSms(toNumber, message) {
   });
 }
 
-module.exports = { sendSms };
+// Nombre de crédits SMS restants dans le forfait OVHcloud.
+// GET /sms/{serviceName} renvoie les infos du service, dont "creditsLeft".
+async function getRemainingCredits() {
+  const serviceName = await getServiceName();
+  const details = await ovhRequest('GET', `/sms/${serviceName}`);
+  const credits = details && details.creditsLeft;
+  if (typeof credits !== 'number') {
+    throw new Error("Impossible de lire le nombre de crédits restants dans la réponse OVHcloud (champ 'creditsLeft' introuvable).");
+  }
+  return credits;
+}
+
+// Tailles de packs standards proposées par OVHcloud à la vente
+// (cf. https://www.ovhcloud.com/fr/sms/prices/).
+const SMS_PACK_SIZES = [100, 500, 1000, 5000, 10000, 50000, 100000, 500000];
+
+// Tarifs en direct des packs SMS via l'API OVHcloud.
+// POST /order/sms/{serviceName}/credits renvoie le prix (HT/TTC) pour une
+// quantité de crédits donnée, ainsi qu'un lien de commande.
+async function getCreditPackPrices() {
+  const serviceName = await getServiceName();
+  const results = [];
+  for (const quantity of SMS_PACK_SIZES) {
+    try {
+      const quote = await ovhRequest('POST', `/order/sms/${serviceName}/credits`, { quantity });
+      results.push({
+        credits: quantity,
+        priceHt: quote && quote.prices && quote.prices.withoutTax ? quote.prices.withoutTax.text : null,
+        priceTtc: quote && quote.prices && quote.prices.withTax ? quote.prices.withTax.text : null,
+        orderUrl: quote && quote.url ? quote.url : null,
+      });
+    } catch (e) {
+      // Si un palier précis échoue (ex: quantité non proposée par OVH pour
+      // ce compte), on l'ignore plutôt que de faire échouer tout le tableau.
+      results.push({ credits: quantity, priceHt: null, priceTtc: null, orderUrl: null, error: e.message });
+    }
+  }
+  return results;
+}
+
+module.exports = { sendSms, getRemainingCredits, getCreditPackPrices };
