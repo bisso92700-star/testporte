@@ -5,6 +5,7 @@ const pool = require('../db');
 const { sign, requireAdmin } = require('../middleware/auth');
 const asyncHandler = require('../middleware/asyncHandler');
 const { hashCode } = require('../utils/codeHash');
+const { logLoginAttempt } = require('../utils/accessLog');
 const { getRemainingCredits, getCreditPackPrices, getInvoices } = require('../ovhSms');
 
 const MIN_USER_CODE_LENGTH = 6;
@@ -21,6 +22,7 @@ const adminLoginLimiter = rateLimit({
 
 router.post('/login', adminLoginLimiter, asyncHandler(async (req, res) => {
   const pin = String(req.body.pin || '');
+  const ip = req.ip;
   const { rows } = await pool.query('SELECT pin_hash, token_version FROM admins WHERE id = 1');
   const admin = rows[0];
   if (!admin) {
@@ -28,9 +30,23 @@ router.post('/login', adminLoginLimiter, asyncHandler(async (req, res) => {
   }
 
   const ok = await bcrypt.compare(pin, admin.pin_hash);
-  if (!ok) return res.status(401).json({ error: 'Code PIN administrateur incorrect.' });
+  if (!ok) {
+    await logLoginAttempt(pool, {
+      userName: 'Administrateur',
+      action: 'Tentative de connexion admin',
+      status: 'Échec de connexion',
+      ip,
+    });
+    return res.status(401).json({ error: 'Code PIN administrateur incorrect.' });
+  }
 
   const token = sign({ role: 'admin', tv: admin.token_version }, '2h');
+  await logLoginAttempt(pool, {
+    userName: 'Administrateur',
+    action: "Connexion à l'administration",
+    status: 'Connexion réussie',
+    ip,
+  });
   res.json({ token });
 }));
 
@@ -558,7 +574,7 @@ router.get('/invoices', asyncHandler(async (req, res) => {
 
 router.get('/logs', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT id, user_name, user_code, receiver_name, action, status, created_at FROM access_logs ORDER BY created_at DESC LIMIT 200'
+    'SELECT id, user_name, user_code, receiver_name, action, status, ip_address, created_at FROM access_logs ORDER BY created_at DESC LIMIT 200'
   );
   res.json({ logs: rows });
 }));
