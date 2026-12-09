@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS access_logs (
     receiver_name TEXT,
     action        TEXT NOT NULL,
     status        TEXT NOT NULL,
+    ip_address    TEXT,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_access_logs_created_at ON access_logs (created_at DESC);
