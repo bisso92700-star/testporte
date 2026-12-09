@@ -150,11 +150,11 @@
             <div id="receiver-select-box" class="hidden glass-panel rounded-2xl p-4 space-y-2">
                 <span class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                     <i data-lucide="radio-tower" class="w-3.5 h-3.5 text-cyan-400"></i>
-                    <span>Récepteur à commander</span>
+                    <span>Big Trap à commander</span>
                 </span>
                 <select id="receiver-select" onchange="onReceiverSelectionChange()"
                     class="w-full px-3.5 py-2.5 bg-slate-900/90 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-500">
-                    <option value="">— Choisir un récepteur —</option>
+                    <option value="">— Choisir un Big Trap —</option>
                 </select>
             </div>
 
@@ -179,8 +179,8 @@
                         <i id="door-status-icon" data-lucide="door-closed" class="w-7 h-7 text-slate-400"></i>
                     </div>
                     <div class="flex-1">
-                        <h2 id="door-status-title" class="text-lg font-bold text-white transition-all">Sélectionnez un récepteur</h2>
-                        <p id="door-status-subtitle" class="text-xs text-slate-400 mt-0.5">Choisissez un récepteur ci-dessus pour activer les commandes</p>
+                        <h2 id="door-status-title" class="text-lg font-bold text-white transition-all">Sélectionnez un Big Trap</h2>
+                        <p id="door-status-subtitle" class="text-xs text-slate-400 mt-0.5">Choisissez un Big Trap ci-dessus pour activer les commandes</p>
                     </div>
                 </div>
                 <div id="action-progress-bar" class="hidden mt-4 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
@@ -744,9 +744,15 @@
             if (currentUser && myReceivers.length > 0) {
                 receiverBox.classList.remove('hidden');
                 const current = receiverSelect.value;
-                receiverSelect.innerHTML = '<option value="">— Choisir un récepteur —</option>' +
+                receiverSelect.innerHTML = '<option value="">— Choisir un Big Trap —</option>' +
                     myReceivers.map(r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('');
-                receiverSelect.value = myReceivers.some(r => r.id === selectedReceiverId) ? selectedReceiverId : '';
+                // Si aucun Big Trap n'est déjà sélectionné (première connexion, ou
+                // sélection précédente invalide), on en présélectionne un par défaut
+                // (le premier de la liste) pour éviter une action inutile à
+                // l'utilisateur ; il reste libre d'en choisir un autre.
+                receiverSelect.value = myReceivers.some(r => r.id === selectedReceiverId)
+                    ? selectedReceiverId
+                    : myReceivers[0].id;
                 selectedReceiverId = receiverSelect.value;
             } else {
                 receiverBox.classList.add('hidden');
@@ -787,8 +793,8 @@
                 blockedBanner.classList.add('hidden');
                 readyDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400';
                 headerSub.textContent = `Connecté : ${currentUser.name}`;
-                doorTitle.textContent = 'Sélectionnez un récepteur';
-                doorSubtitle.textContent = 'Choisissez un récepteur ci-dessus pour activer les commandes';
+                doorTitle.textContent = 'Sélectionnez un Big Trap';
+                doorSubtitle.textContent = 'Choisissez un Big Trap ci-dessus pour activer les commandes';
             } else {
                 blockedBanner.classList.add('hidden');
                 canOperate = true;
@@ -806,7 +812,7 @@
         // --- DÉCLENCHEMENT DE LA COMMANDE ---
         async function triggerDoorCommand(actionType = 'CLOSE') {
             if (!currentUser || !selectedReceiverId) {
-                showToast('Veuillez choisir un récepteur.', 'error');
+                showToast('Veuillez choisir un Big Trap.', 'error');
                 return;
             }
             if (navigator.vibrate) navigator.vibrate([60, 40, 80]);
