@@ -5,6 +5,7 @@ const pool = require('../db');
 const { sign, requireAdmin } = require('../middleware/auth');
 const asyncHandler = require('../middleware/asyncHandler');
 const { hashCode } = require('../utils/codeHash');
+const { getRemainingCredits, getCreditPackPrices } = require('../ovhSms');
 
 const MIN_USER_CODE_LENGTH = 6;
 
@@ -525,6 +526,24 @@ router.patch('/comm-messages/:id', asyncHandler(async (req, res) => {
 router.delete('/comm-messages/:id', asyncHandler(async (req, res) => {
   await pool.query('DELETE FROM comm_messages WHERE id = $1', [req.params.id]);
   res.json({ ok: true });
+}));
+
+router.get('/sms-credits', asyncHandler(async (req, res) => {
+  try {
+    const credits = await getRemainingCredits();
+    res.json({ credits });
+  } catch (e) {
+    res.status(502).json({ error: `Impossible de récupérer les crédits SMS auprès d'OVHcloud : ${e.message}` });
+  }
+}));
+
+router.get('/sms-pack-prices', asyncHandler(async (req, res) => {
+  try {
+    const packs = await getCreditPackPrices();
+    res.json({ packs });
+  } catch (e) {
+    res.status(502).json({ error: `Impossible de récupérer les tarifs des packs SMS auprès d'OVHcloud : ${e.message}` });
+  }
 }));
 
 router.get('/logs', asyncHandler(async (req, res) => {
