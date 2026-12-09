@@ -825,9 +825,9 @@
             iconBox.innerHTML = `<i data-lucide="send" class="w-7 h-7 text-amber-400"></i>`;
             title.textContent = isStatus ? 'Préparation du message...' : 'Envoi en cours...';
             title.className = 'text-lg font-bold text-amber-400';
-            subtitle.textContent = isStatus ? 'Préparation de la commande pour Big Trap' : 'Envoi du SMS de fermeture...';
+            subtitle.textContent = isStatus ? 'Préparation de la commande pour Big Trap' : 'Envoi de la commande de fermeture...';
             lucide.createIcons();
-            showToast(isStatus ? 'Préparation du message de contrôle...' : 'Envoi du SMS...', 'info');
+            showToast(isStatus ? 'Préparation du message de contrôle...' : 'Envoi de la commande...', 'info');
 
             try {
                 const data = await api('/door/command', {
@@ -863,12 +863,12 @@
                     // "Fermer la porte" : le SMS a déjà été envoyé par le serveur.
                     iconBox.className = 'w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center';
                     iconBox.innerHTML = `<i data-lucide="check-circle-2" class="w-7 h-7 text-emerald-400"></i>`;
-                    title.textContent = 'SMS envoyé';
+                    title.textContent = 'Commande envoyée';
                     title.className = 'text-lg font-bold text-emerald-400';
                     subtitle.textContent = `Commande envoyée à "${data.receiverName}" (${timeStr})`;
                     document.getElementById('user-last-feedback').textContent = `Dernier envoi : ${timeStr}`;
                     lucide.createIcons();
-                    showToast(`SMS de fermeture envoyé à "${data.receiverName}"`, 'success');
+                    showToast(`Commande de fermeture envoyée à "${data.receiverName}"`, 'success');
                 }
 
                 setTimeout(() => {
