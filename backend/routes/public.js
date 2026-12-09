@@ -5,6 +5,7 @@ const { sign, verify, requireUser } = require('../middleware/auth');
 const { sendSms } = require('../ovhSms');
 const asyncHandler = require('../middleware/asyncHandler');
 const { hashCode } = require('../utils/codeHash');
+const { logLoginAttempt } = require('../utils/accessLog');
 
 const router = express.Router();
 
@@ -38,6 +39,7 @@ async function logAccess(user, action, status, receiver) {
 
 router.post('/login', loginLimiter, asyncHandler(async (req, res) => {
   const code = String(req.body.code || '').trim();
+  const ip = req.ip;
   if (!code) return res.status(400).json({ error: 'Code requis.' });
 
   const codeHash = hashCode(code);
@@ -46,9 +48,24 @@ router.post('/login', loginLimiter, asyncHandler(async (req, res) => {
     [codeHash]
   );
   const user = rows[0];
-  if (!user) return res.status(404).json({ error: 'Identifiant inconnu.' });
+  if (!user) {
+    await logLoginAttempt(pool, {
+      userName: 'Code inconnu',
+      action: 'Tentative de connexion',
+      status: 'Échec de connexion',
+      ip,
+    });
+    return res.status(404).json({ error: 'Identifiant inconnu.' });
+  }
 
   const token = sign({ role: 'user', sub: user.id, tv: user.token_version }, '30d');
+  await logLoginAttempt(pool, {
+    userId: user.id,
+    userName: user.name,
+    action: 'Connexion à Big Trap',
+    status: 'Connexion réussie',
+    ip,
+  });
   res.json({ token, id: user.id, name: user.name, status: user.status });
 }));
 
