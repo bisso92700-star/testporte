@@ -124,37 +124,73 @@ async function getRemainingCredits() {
 // (cf. https://www.ovhcloud.com/fr/sms/prices/).
 const SMS_PACK_SIZES = [100, 500, 1000, 5000, 10000, 50000, 100000, 500000];
 
-// Les tarifs des packs changent rarement : on les garde en mémoire 1 heure
-// pour que l'onglet "Crédits" s'affiche instantanément après le premier
-// chargement, plutôt que de refaire 8 appels à OVH à chaque ouverture.
+// Tarifs officiels de secours (relevés sur la page publique OVHcloud), en
+// cas d'indisponibilité ponctuelle de l'API pour un palier donné — jamais
+// utilisés pour générer une commande, uniquement pour l'affichage.
+const FALLBACK_PACK_PRICES = {
+  100: { priceHt: '6,00 €', priceTtc: '7,20 €' },
+  500: { priceHt: '29,50 €', priceTtc: '35,40 €' },
+  1000: { priceHt: '58,00 €', priceTtc: '69,60 €' },
+  5000: { priceHt: '280,00 €', priceTtc: '336,00 €' },
+  10000: { priceHt: '540,00 €', priceTtc: '648,00 €' },
+  50000: { priceHt: '2 600,00 €', priceTtc: '3 120,00 €' },
+  100000: { priceHt: '5 000,00 €', priceTtc: '6 000,00 €' },
+  500000: { priceHt: '24 500,00 €', priceTtc: '29 400,00 €' },
+};
+
+// Les tarifs changent rarement : on garde le résultat 1 heure en mémoire
+// pour que l'onglet s'affiche instantanément après le premier chargement.
 const PACK_PRICES_CACHE_MS = 60 * 60 * 1000;
 let cachedPackPrices = null;
 let cachedPackPricesAt = 0;
 
-// Tarifs en direct des packs SMS via l'API OVHcloud.
-// POST /order/sms/{serviceName}/credits renvoie le prix (HT/TTC) pour une
-// quantité de crédits donnée, ainsi qu'un lien de commande.
+// Tarifs en direct des packs SMS, en LECTURE SEULE.
+//
+// IMPORTANT : on utilise ici GET /order/sms/{serviceName}/credits (prix
+// uniquement), jamais POST /order/sms/{serviceName}/credits — ce dernier ne
+// se contente pas de calculer un prix, il génère réellement un bon de
+// commande à chaque appel ("automatically generate SMS purchase orders",
+// doc officielle OVH). C'était l'erreur de la version précédente : elle
+// créait un bon de commande à chaque ouverture de cet onglet.
+//
+// La documentation publique d'OVH ne précise pas le format exact de la
+// réponse de ce GET (elle décrit seulement celui du POST). On tente donc
+// plusieurs formes plausibles pour extraire le prix ; si aucune ne
+// correspond, on bascule sur le tarif officiel connu pour ce palier plutôt
+// que d'afficher une erreur, et on journalise la réponse brute pour pouvoir
+// ajuster si besoin.
+function extractPrice(quote) {
+  if (!quote) return null;
+  const withTax = quote.withTax || (quote.prices && quote.prices.withTax) || quote.priceWithTax;
+  const withoutTax = quote.withoutTax || (quote.prices && quote.prices.withoutTax) || quote.priceWithoutTax;
+  const ttc = withTax && (withTax.text || withTax);
+  const ht = withoutTax && (withoutTax.text || withoutTax);
+  if (!ttc && !ht) return null;
+  return {
+    priceHt: typeof ht === 'string' ? ht : null,
+    priceTtc: typeof ttc === 'string' ? ttc : null,
+  };
+}
+
 async function getCreditPackPrices() {
   if (cachedPackPrices && (Date.now() - cachedPackPricesAt) < PACK_PRICES_CACHE_MS) {
     return cachedPackPrices;
   }
 
   const serviceName = await getServiceName();
-  // Les 8 paliers sont interrogés en parallèle (plutôt qu'un par un) pour
-  // éviter de cumuler les temps d'aller-retour réseau vers l'API OVH.
   const results = await Promise.all(SMS_PACK_SIZES.map(async (quantity) => {
+    const fallback = FALLBACK_PACK_PRICES[quantity] || { priceHt: null, priceTtc: null };
     try {
-      const quote = await ovhRequest('POST', `/order/sms/${serviceName}/credits`, { quantity });
-      return {
-        credits: quantity,
-        priceHt: quote && quote.prices && quote.prices.withoutTax ? quote.prices.withoutTax.text : null,
-        priceTtc: quote && quote.prices && quote.prices.withTax ? quote.prices.withTax.text : null,
-        orderUrl: quote && quote.url ? quote.url : null,
-      };
+      const quote = await ovhRequest('GET', `/order/sms/${serviceName}/credits?quantity=${quantity}`);
+      const extracted = extractPrice(quote);
+      if (!extracted) {
+        console.error(`Format de réponse OVH inattendu pour ${quantity} crédits, réponse brute :`, JSON.stringify(quote));
+        return { credits: quantity, ...fallback, live: false };
+      }
+      return { credits: quantity, ...extracted, live: true };
     } catch (e) {
-      // Si un palier précis échoue (ex: quantité non proposée par OVH pour
-      // ce compte), on l'ignore plutôt que de faire échouer tout le tableau.
-      return { credits: quantity, priceHt: null, priceTtc: null, orderUrl: null, error: e.message };
+      console.error(`Prix OVH indisponible pour ${quantity} crédits (repli sur le tarif connu) :`, e.message);
+      return { credits: quantity, ...fallback, live: false };
     }
   }));
 
