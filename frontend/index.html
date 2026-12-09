@@ -478,6 +478,15 @@
                         <i data-lucide="external-link" class="w-3.5 h-3.5"></i><span>Acheter des crédits SMS sur OVHcloud</span>
                     </a>
                 </div>
+
+                <div class="glass-panel rounded-2xl p-4 space-y-2.5">
+                    <span class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                        <i data-lucide="receipt" class="w-3.5 h-3.5"></i><span>Historique des factures</span>
+                    </span>
+                    <div id="admin-invoices-list" class="space-y-1">
+                        <p class="text-xs text-slate-400">Chargement des factures…</p>
+                    </div>
+                </div>
             </div>
 
         </section>
@@ -1754,6 +1763,48 @@
             } catch (e) {
                 if (handleAdminAuthError(e)) return;
                 packsEl.innerHTML = `<p class="text-rose-400">${escapeHtml(e.data && e.data.error ? e.data.error : 'Impossible de récupérer les tarifs des packs SMS auprès d’OVHcloud.')}</p>`;
+            }
+
+            const invoicesEl = document.getElementById('admin-invoices-list');
+            try {
+                const data = await api('/admin/invoices');
+                if (!data.invoices || data.invoices.length === 0) {
+                    invoicesEl.innerHTML = '<p class="text-xs text-slate-400">Aucune facture trouvée.</p>';
+                } else {
+                    invoicesEl.innerHTML = data.invoices.map(inv => {
+                        const dateFr = inv.date ? new Date(inv.date).toLocaleDateString('fr-FR') : '';
+                        const downloadBtn = inv.pdfUrl
+                            ? `<a href="${inv.pdfUrl}" target="_blank" rel="noopener" title="Télécharger"
+                                   class="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300">
+                                   <i data-lucide="download" class="w-4 h-4"></i>
+                               </a>`
+                            : `<span title="PDF indisponible" class="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 text-slate-600">
+                                   <i data-lucide="download" class="w-4 h-4"></i>
+                               </span>`;
+                        return `
+                            <div class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <i data-lucide="file-text" class="w-5 h-5 text-rose-500 shrink-0"></i>
+                                    <div class="min-w-0">
+                                        <p class="text-xs text-white font-medium truncate">${escapeHtml(inv.label)}</p>
+                                        <p class="text-[10px] text-slate-500">${dateFr}</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <div class="text-right">
+                                        <p class="text-xs font-bold text-white">${inv.priceTtc ? escapeHtml(inv.priceTtc) : '—'}</p>
+                                        <p class="text-[9px] text-amber-500 font-semibold">TTC</p>
+                                    </div>
+                                    ${downloadBtn}
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+                lucide.createIcons();
+            } catch (e) {
+                if (handleAdminAuthError(e)) return;
+                invoicesEl.innerHTML = `<p class="text-xs text-rose-400">${escapeHtml(e.data && e.data.error ? e.data.error : 'Impossible de récupérer les factures auprès d’OVHcloud.')}</p>`;
             }
         }
 
