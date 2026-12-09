@@ -408,7 +408,7 @@
 
             <!-- SOUS-SECTION D : COMMUNICATION -->
             <div id="admin-sub-comm" class="hidden space-y-4 pb-6">
-                <form onsubmit="addCommMessage(event)" class="glass-panel rounded-2xl p-4 space-y-3">
+                <form onsubmit="addCommMessage(event)" class="glass-panel rounded-2xl p-4 space-y-3 overflow-x-hidden">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Nouveau Message</span>
                         <span class="text-[11px] text-slate-400" id="comm-count-label">0 message</span>
@@ -424,15 +424,17 @@
                             class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"></textarea>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div class="min-w-0">
+                        <div class="min-w-0 max-w-full overflow-x-hidden">
                             <label class="block text-[11px] text-slate-400 mb-1">Début de validité *</label>
                             <input type="datetime-local" id="new-comm-start" required
-                                class="w-full min-w-0 px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">
+                                style="max-width: 100%;"
+                                class="block w-full min-w-0 max-w-full box-border px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-[11px] text-white focus:outline-none focus:border-cyan-500">
                         </div>
-                        <div class="min-w-0">
+                        <div class="min-w-0 max-w-full overflow-x-hidden">
                             <label class="block text-[11px] text-slate-400 mb-1">Fin de validité *</label>
                             <input type="datetime-local" id="new-comm-end" required
-                                class="w-full min-w-0 px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">
+                                style="max-width: 100%;"
+                                class="block w-full min-w-0 max-w-full box-border px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-[11px] text-white focus:outline-none focus:border-cyan-500">
                         </div>
                     </div>
                     <label class="flex items-center gap-1.5 text-[11px] text-slate-300">
@@ -1668,7 +1670,7 @@
                 }).join('') || '<span class="text-[11px] text-slate-500">Aucun utilisateur créé.</span>';
 
                 return `
-                <div class="glass-panel rounded-xl p-3.5 space-y-2.5 border ${isLive ? 'border-rose-500/40' : 'border-slate-700/70'}">
+                <div class="glass-panel rounded-xl p-3.5 space-y-2.5 border overflow-x-hidden ${isLive ? 'border-rose-500/40' : 'border-slate-700/70'}">
                     <div class="flex items-start justify-between gap-2">
                         <p class="text-xs text-white flex-1 break-words">${escapeHtml(m.message)}</p>
                         ${isLive ? '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30 whitespace-nowrap shrink-0">En direct</span>' : ''}
@@ -1682,16 +1684,16 @@
                         Modifier
                     </button>
 
-                    <div id="comm-edit-${m.id}" class="hidden space-y-2 pt-2 border-t border-slate-800/80">
-                        <textarea id="comm-edit-text-${m.id}" maxlength="500" rows="2" class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">${escapeHtml(m.message)}</textarea>
+                    <div id="comm-edit-${m.id}" class="hidden space-y-2 pt-2 border-t border-slate-800/80 overflow-x-hidden">
+                        <textarea id="comm-edit-text-${m.id}" maxlength="500" rows="2" class="w-full max-w-full box-border px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500">${escapeHtml(m.message)}</textarea>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <div class="min-w-0">
+                            <div class="min-w-0 max-w-full overflow-x-hidden">
                                 <label class="block text-[11px] text-slate-400 mb-1">Début</label>
-                                <input type="datetime-local" id="comm-edit-start-${m.id}" value="${toDatetimeLocalValue(starts)}" class="w-full min-w-0 px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white">
+                                <input type="datetime-local" id="comm-edit-start-${m.id}" value="${toDatetimeLocalValue(starts)}" style="max-width: 100%;" class="block w-full min-w-0 max-w-full box-border px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white">
                             </div>
-                            <div class="min-w-0">
+                            <div class="min-w-0 max-w-full overflow-x-hidden">
                                 <label class="block text-[11px] text-slate-400 mb-1">Fin</label>
-                                <input type="datetime-local" id="comm-edit-end-${m.id}" value="${toDatetimeLocalValue(ends)}" class="w-full min-w-0 px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white">
+                                <input type="datetime-local" id="comm-edit-end-${m.id}" value="${toDatetimeLocalValue(ends)}" style="max-width: 100%;" class="block w-full min-w-0 max-w-full box-border px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white">
                             </div>
                         </div>
                         <label class="flex items-center gap-1.5 text-[11px] text-slate-300">
