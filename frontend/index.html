@@ -1488,18 +1488,30 @@
                 // encore exister sur d'anciennes entrées, affichées ici par
                 // compatibilité uniquement.
                 const codeSuffix = log.user_code ? ` <span class="text-[10px] font-mono text-slate-400">(${escapeHtml(log.user_code)})</span>` : '';
+                const ipSuffix = log.ip_address ? ` • IP : ${escapeHtml(log.ip_address)}` : '';
+                // Entrées de connexion (user/admin) : pas de récepteur associé ;
+                // on n'affiche alors pas le "—" pour ne pas alourdir la ligne.
+                const receiverPart = log.receiver_name ? ` • <span class="text-cyan-400">${receiverLabel}</span>` : '';
+                const isFailure = /échec|refusé/i.test(log.status || '');
+                const badgeClasses = isFailure
+                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/20'
+                    : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20';
+                const iconClasses = isFailure
+                    ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                    : 'bg-slate-700/40 border-slate-600/40 text-slate-300';
+                const iconName = log.receiver_name ? 'lock' : 'log-in';
                 return `
                 <div class="glass-panel rounded-xl p-3 flex items-center justify-between">
                     <div class="flex items-center gap-2.5">
-                        <div class="w-8 h-8 rounded-lg bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
-                            <i data-lucide="lock" class="w-4 h-4"></i>
+                        <div class="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${iconClasses}">
+                            <i data-lucide="${iconName}" class="w-4 h-4"></i>
                         </div>
                         <div>
                             <div class="text-xs font-bold text-white">${escapeHtml(log.user_name)}${codeSuffix}</div>
-                            <div class="text-[11px] text-slate-400">${escapeHtml(log.action)} • <span class="text-cyan-400">${receiverLabel}</span> • ${escapeHtml(timestamp)}</div>
+                            <div class="text-[11px] text-slate-400">${escapeHtml(log.action)}${receiverPart} • ${escapeHtml(timestamp)}${ipSuffix}</div>
                         </div>
                     </div>
-                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">
+                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded border ${badgeClasses}">
                         ${escapeHtml(log.status)}
                     </span>
                 </div>
