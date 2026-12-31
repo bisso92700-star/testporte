@@ -1938,11 +1938,10 @@
                             </div>
                         </div>
                         <div>
-                            <label class="block text-[11px] text-slate-400 mb-1">Qualité du flux</label>
-                            <select id="pack-rtsp-path-${pack.id}" class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white focus:outline-none focus:border-cyan-500">
-                                <option value="stream2" ${(pack.rtspPath || 'stream2') === 'stream2' ? 'selected' : ''}>Basse résolution (conseillé, plus fluide)</option>
-                                <option value="stream1" ${pack.rtspPath === 'stream1' ? 'selected' : ''}>Haute définition</option>
-                            </select>
+                            <label class="block text-[11px] text-slate-400 mb-1">Nom du flux RTSP (après l'IP:port/ dans l'URL)</label>
+                            <input type="text" id="pack-rtsp-path-${pack.id}" value="${escapeHtml(pack.rtspPath || 'stream2')}" placeholder="Ex: stream2 (Tapo), videoMain, cam/realmonitor?channel=1&subtype=0"
+                                class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-mono text-white focus:outline-none focus:border-cyan-500">
+                            <p class="text-[10px] text-slate-500 mt-1">Caméra Tapo : stream2 (basse résolution, conseillé) ou stream1 (HD). Autre marque : utilisez le nom de flux propre à votre caméra.</p>
                         </div>
                         <button type="button" onclick="savePackCamera('${pack.id}')" class="w-full py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-semibold">
                             Enregistrer les paramètres caméra
