@@ -184,45 +184,87 @@
                 </div>
             </div>
 
-            <div class="glass-panel rounded-2xl p-5 relative overflow-hidden">
-                <div class="flex items-center justify-between mb-3">
-                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">État de la porte</span>
-                    <span id="door-status-receiver-pill" class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-800/90 text-slate-300 border border-slate-700 flex items-center gap-1.5">
-                        <i data-lucide="lock-keyhole" class="w-3.5 h-3.5 text-cyan-400"></i>
-                        <span>Module Big Trap</span>
-                    </span>
-                </div>
-                <div class="flex items-center space-x-4">
-                    <div id="door-status-icon-box" class="w-14 h-14 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center transition-colors duration-500">
-                        <i id="door-status-icon" data-lucide="door-closed" class="w-7 h-7 text-slate-400"></i>
+            <div id="receiver-control-block">
+                <div class="glass-panel rounded-2xl p-5 relative overflow-hidden">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">État de la porte</span>
+                        <span id="door-status-receiver-pill" class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-800/90 text-slate-300 border border-slate-700 flex items-center gap-1.5">
+                            <i data-lucide="lock-keyhole" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>Module Big Trap</span>
+                        </span>
                     </div>
-                    <div class="flex-1">
-                        <h2 id="door-status-title" class="text-lg font-bold text-white transition-all">Sélectionnez un Big Trap</h2>
-                        <p id="door-status-subtitle" class="text-xs text-slate-400 mt-0.5">Choisissez un Big Trap ci-dessus pour activer les commandes</p>
+                    <div class="flex items-center space-x-4">
+                        <div id="door-status-icon-box" class="w-14 h-14 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center transition-colors duration-500">
+                            <i id="door-status-icon" data-lucide="door-closed" class="w-7 h-7 text-slate-400"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h2 id="door-status-title" class="text-lg font-bold text-white transition-all">Sélectionnez un Big Trap</h2>
+                            <p id="door-status-subtitle" class="text-xs text-slate-400 mt-0.5">Choisissez un Big Trap ci-dessus pour activer les commandes</p>
+                        </div>
+                    </div>
+                    <div id="action-progress-bar" class="hidden mt-4 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                        <div id="action-progress-fill" class="bg-rose-500 h-1.5 rounded-full transition-all duration-500 w-0"></div>
                     </div>
                 </div>
-                <div id="action-progress-bar" class="hidden mt-4 w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                    <div id="action-progress-fill" class="bg-rose-500 h-1.5 rounded-full transition-all duration-500 w-0"></div>
+
+                <div class="flex-1 flex flex-col items-center justify-center py-4">
+                    <div class="relative flex items-center justify-center self-start ml-6">
+                        <div id="main-btn-halo" class="absolute w-32 h-32 rounded-full bg-rose-500/10 border border-rose-500/20 animate-pulse-slow pointer-events-none"></div>
+                        <div class="absolute w-28 h-28 rounded-full bg-rose-500/5 pointer-events-none"></div>
+                        <button id="btn-close-door" disabled onclick="triggerDoorCommand('CLOSE')" class="btn-tactile relative z-10 w-[104px] h-[104px] rounded-full bg-gradient-to-b from-rose-500 to-rose-700 shadow-[0_0_25px_rgba(244,63,94,0.4)] border-2 border-rose-400/40 flex flex-col items-center justify-center text-white focus:outline-none group disabled:opacity-40 disabled:grayscale disabled:cursor-not-allowed disabled:shadow-none">
+                            <div class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
+                                <i data-lucide="lock" class="w-[18px] h-[18px] text-white"></i>
+                            </div>
+                            <span class="font-extrabold text-xs tracking-wider uppercase">Fermer</span>
+                            <span class="text-[10px] font-semibold text-rose-100/90 uppercase tracking-widest mt-0.5">Big Trap</span>
+                        </button>
+                    </div>
+                    <div id="user-status-btn-wrapper" class="hidden mt-6">
+                        <button id="btn-status-door" disabled onclick="triggerDoorCommand('STATUS')" class="btn-tactile px-4 py-2 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 flex items-center gap-2 transition disabled:opacity-40 disabled:cursor-not-allowed">
+                            <i data-lucide="activity" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span>État de la porte</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            <div class="flex-1 flex flex-col items-center justify-center py-4">
-                <div class="relative flex items-center justify-center self-start ml-6">
-                    <div id="main-btn-halo" class="absolute w-32 h-32 rounded-full bg-rose-500/10 border border-rose-500/20 animate-pulse-slow pointer-events-none"></div>
-                    <div class="absolute w-28 h-28 rounded-full bg-rose-500/5 pointer-events-none"></div>
-                    <button id="btn-close-door" disabled onclick="triggerDoorCommand('CLOSE')" class="btn-tactile relative z-10 w-[104px] h-[104px] rounded-full bg-gradient-to-b from-rose-500 to-rose-700 shadow-[0_0_25px_rgba(244,63,94,0.4)] border-2 border-rose-400/40 flex flex-col items-center justify-center text-white focus:outline-none group disabled:opacity-40 disabled:grayscale disabled:cursor-not-allowed disabled:shadow-none">
-                        <div class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
-                            <i data-lucide="lock" class="w-[18px] h-[18px] text-white"></i>
+            <!-- Vue caméra d'un pack (visible uniquement quand un pack est sélectionné
+                 dans la liste déroulante, à la place du bloc porte ci-dessus) -->
+            <div id="pack-camera-block" class="hidden space-y-4">
+                <div class="glass-panel rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                            <i data-lucide="camera" class="w-3.5 h-3.5 text-cyan-400"></i>
+                            <span id="pack-camera-title">Caméra</span>
+                        </span>
+                    </div>
+                    <div id="pack-video-wrapper" class="relative w-full aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
+                        <img id="pack-video-img" class="hidden w-full h-full object-cover" alt="Flux caméra en direct">
+                        <div id="pack-video-placeholder" class="text-center p-4 space-y-1.5">
+                            <i data-lucide="video-off" class="w-7 h-7 text-slate-600 mx-auto"></i>
+                            <p class="text-[11px] text-slate-500">Flux vidéo non configuré pour ce pack.</p>
                         </div>
-                        <span class="font-extrabold text-xs tracking-wider uppercase">Fermer</span>
-                        <span class="text-[10px] font-semibold text-rose-100/90 uppercase tracking-widest mt-0.5">Big Trap</span>
-                    </button>
-                </div>
-                <div id="user-status-btn-wrapper" class="hidden mt-6">
-                    <button id="btn-status-door" disabled onclick="triggerDoorCommand('STATUS')" class="btn-tactile px-4 py-2 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 flex items-center gap-2 transition disabled:opacity-40 disabled:cursor-not-allowed">
-                        <i data-lucide="activity" class="w-3.5 h-3.5 text-cyan-400"></i>
-                        <span>État de la porte</span>
-                    </button>
+                    </div>
+                    <div class="flex flex-col items-center gap-1.5 pt-1">
+                        <button type="button" id="pack-arrow-up" onclick="movePackCamera('up')" class="pack-arrow-btn w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-200 transition disabled:opacity-30 disabled:cursor-not-allowed">
+                            <i data-lucide="chevron-up" class="w-5 h-5"></i>
+                        </button>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" id="pack-arrow-left" onclick="movePackCamera('left')" class="pack-arrow-btn w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-200 transition disabled:opacity-30 disabled:cursor-not-allowed">
+                                <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                            </button>
+                            <button type="button" id="pack-arrow-home" onclick="movePackCamera('home')" class="pack-arrow-btn w-11 h-11 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center text-cyan-400 transition disabled:opacity-30 disabled:cursor-not-allowed">
+                                <i data-lucide="scan" class="w-4 h-4"></i>
+                            </button>
+                            <button type="button" id="pack-arrow-right" onclick="movePackCamera('right')" class="pack-arrow-btn w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-200 transition disabled:opacity-30 disabled:cursor-not-allowed">
+                                <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                        <button type="button" id="pack-arrow-down" onclick="movePackCamera('down')" class="pack-arrow-btn w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-200 transition disabled:opacity-30 disabled:cursor-not-allowed">
+                            <i data-lucide="chevron-down" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                    <p id="pack-comment-text" class="text-[11px] text-slate-500 text-center"></p>
                 </div>
             </div>
 
@@ -283,12 +325,15 @@
                 </button>
             </div>
 
-            <div class="grid grid-cols-5 gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
+            <div class="grid grid-cols-3 gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
                 <button onclick="switchAdminSubTab('users')" id="admin-tab-users" class="py-2 px-1 rounded-lg text-[10px] font-semibold bg-cyan-600 text-white transition flex flex-col items-center justify-center gap-0.5 min-w-0">
                     <i data-lucide="users" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate max-w-full">Utilisateurs</span>
                 </button>
                 <button onclick="switchAdminSubTab('receiver')" id="admin-tab-receiver" class="py-2 px-1 rounded-lg text-[10px] font-medium text-slate-400 hover:text-white transition flex flex-col items-center justify-center gap-0.5 min-w-0">
                     <i data-lucide="settings-2" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate max-w-full">Récepteurs</span>
+                </button>
+                <button onclick="switchAdminSubTab('packs')" id="admin-tab-packs" class="py-2 px-1 rounded-lg text-[10px] font-medium text-slate-400 hover:text-white transition flex flex-col items-center justify-center gap-0.5 min-w-0">
+                    <i data-lucide="camera" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate max-w-full">Packs</span>
                 </button>
                 <button onclick="switchAdminSubTab('logs')" id="admin-tab-logs" class="py-2 px-1 rounded-lg text-[10px] font-medium text-slate-400 hover:text-white transition flex flex-col items-center justify-center gap-0.5 min-w-0">
                     <i data-lucide="clipboard-list" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate max-w-full">Journal</span>
@@ -325,6 +370,13 @@
                         <label class="block text-[11px] text-slate-400 mb-1">Récepteurs accessibles</label>
                         <div id="new-user-receivers-list" class="flex flex-wrap gap-1.5">
                             <span class="text-[11px] text-slate-500">Aucun récepteur créé pour le moment.</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Packs accessibles</label>
+                        <div id="new-user-packs-list" class="flex flex-wrap gap-1.5">
+                            <span class="text-[11px] text-slate-500">Aucun pack créé pour le moment.</span>
                         </div>
                     </div>
 
@@ -408,6 +460,32 @@
                         Mettre à jour le PIN
                     </button>
                 </div>
+            </div>
+
+            <!-- SOUS-SECTION PACKS (caméra + routeur + relais Wi-Fi) -->
+            <div id="admin-sub-packs" class="hidden space-y-4 pb-6">
+
+                <form onsubmit="addPack(event)" class="glass-panel rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">Nouveau Pack</span>
+                        <span class="text-[11px] text-slate-400" id="packs-count-label">0 pack</span>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Nom du pack *</label>
+                        <input type="text" id="new-pack-name" placeholder="Ex: Pack Entrepôt Nord" required
+                            class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-400 mb-1">Commentaire</label>
+                        <textarea id="new-pack-comment" rows="2" placeholder="Ex: Caméra Tapo C510W + routeur Cudy 4G, posée côté quai..."
+                            class="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 resize-none"></textarea>
+                    </div>
+                    <button type="submit" class="btn-tactile w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20">
+                        <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i><span>Créer le pack</span>
+                    </button>
+                </form>
+
+                <div id="admin-packs-list" class="space-y-2.5"></div>
             </div>
 
             <!-- SOUS-SECTION C : JOURNAL -->
@@ -568,10 +646,15 @@
 
         let currentUser = null;         // { id, name, status } ou null
         let myReceivers = [];           // récepteurs accessibles à l'utilisateur connecté
+        let myPacks = [];               // packs (caméra) accessibles à l'utilisateur connecté
         let selectedReceiverId = '';
+        let selectedPackId = '';
+        let selectedKind = 'receiver';  // 'receiver' ou 'pack' — ce que représente la sélection courante
+        let packVideoInterval = null;   // rafraîchissement périodique du snapshot caméra affiché
         let isAdminAuthenticated = false;
         let cachedUsers = [];
         let cachedReceivers = [];       // vue admin : tous les récepteurs (avec leurs trames)
+        let cachedPacks = [];           // vue admin : tous les packs
         let cachedCommMessages = [];    // vue admin : tous les messages de communication
 
         document.addEventListener('DOMContentLoaded', async () => {
@@ -649,6 +732,15 @@
             }
         }
 
+        async function refreshMyPacks() {
+            try {
+                const data = await api('/me/packs');
+                myPacks = data.packs;
+            } catch (e) {
+                myPacks = [];
+            }
+        }
+
         // --- IDENTIFICATION UTILISATEUR ---
         async function authenticateUser(event) {
             event.preventDefault();
@@ -662,7 +754,9 @@
                 currentUser = { id: data.id, name: data.name, status: data.status };
                 input.value = '';
                 selectedReceiverId = '';
+                selectedPackId = '';
                 await refreshMyReceivers();
+                await refreshMyPacks();
                 refreshUserView();
                 await refreshCommMessages(); // l'audience ciblée change avec la connexion
                 if (currentUser.status === 'ACTIVE') {
@@ -680,7 +774,10 @@
             localStorage.removeItem(USER_TOKEN_KEY);
             currentUser = null;
             myReceivers = [];
+            myPacks = [];
             selectedReceiverId = '';
+            selectedPackId = '';
+            stopPackVideoPolling();
             refreshUserView();
             await refreshCommMessages();
             showToast('Session utilisateur fermée.', 'info');
@@ -715,7 +812,16 @@
         }
 
         function onReceiverSelectionChange() {
-            selectedReceiverId = document.getElementById('receiver-select').value;
+            const raw = document.getElementById('receiver-select').value;
+            if (raw.startsWith('p:')) {
+                selectedKind = 'pack';
+                selectedPackId = raw.slice(2);
+                selectedReceiverId = '';
+            } else if (raw.startsWith('r:')) {
+                selectedKind = 'receiver';
+                selectedReceiverId = raw.slice(2);
+                selectedPackId = '';
+            }
             refreshUserView();
         }
 
@@ -735,6 +841,8 @@
             const doorTitle = document.getElementById('door-status-title');
             const doorSubtitle = document.getElementById('door-status-subtitle');
             const receiverPill = document.getElementById('door-status-receiver-pill');
+            const receiverControlBlock = document.getElementById('receiver-control-block');
+            const packCameraBlock = document.getElementById('pack-camera-block');
 
             if (currentUser) {
                 loginBox.classList.add('hidden');
@@ -758,29 +866,62 @@
                 profileBox.classList.add('hidden');
             }
 
-            // Liste déroulante des récepteurs
-            if (currentUser && myReceivers.length > 0) {
+            const hasAnyAccess = myReceivers.length > 0 || myPacks.length > 0;
+
+            // Liste déroulante fusionnée : récepteurs (portes) + packs (caméra),
+            // regroupés par type. La valeur encode le type ("r:<id>" / "p:<id>")
+            // pour qu'on sache quoi afficher juste après sélection.
+            if (currentUser && hasAnyAccess) {
                 receiverBox.classList.remove('hidden');
-                const current = receiverSelect.value;
-                receiverSelect.innerHTML = '<option value="">— Choisir un Big Trap —</option>' +
-                    myReceivers.map(r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('');
-                // Si aucun Big Trap n'est déjà sélectionné (première connexion, ou
-                // sélection précédente invalide), on en présélectionne un par défaut
-                // (le premier de la liste) pour éviter une action inutile à
-                // l'utilisateur ; il reste libre d'en choisir un autre.
-                receiverSelect.value = myReceivers.some(r => r.id === selectedReceiverId)
-                    ? selectedReceiverId
-                    : myReceivers[0].id;
-                selectedReceiverId = receiverSelect.value;
+
+                // Validité de la sélection en cours
+                const receiverStillValid = selectedKind === 'receiver' && myReceivers.some(r => r.id === selectedReceiverId);
+                const packStillValid = selectedKind === 'pack' && myPacks.some(p => p.id === selectedPackId);
+                if (!receiverStillValid && !packStillValid) {
+                    // Sélection absente ou invalide : on présélectionne par défaut
+                    // le premier récepteur s'il y en a, sinon le premier pack,
+                    // pour éviter une action inutile à l'utilisateur.
+                    if (myReceivers.length > 0) {
+                        selectedKind = 'receiver';
+                        selectedReceiverId = myReceivers[0].id;
+                        selectedPackId = '';
+                    } else {
+                        selectedKind = 'pack';
+                        selectedPackId = myPacks[0].id;
+                        selectedReceiverId = '';
+                    }
+                }
+
+                const groups = [];
+                if (myReceivers.length > 0) {
+                    groups.push(`<optgroup label="Récepteurs">${myReceivers.map(r => `<option value="r:${r.id}">${escapeHtml(r.name)}</option>`).join('')}</optgroup>`);
+                }
+                if (myPacks.length > 0) {
+                    groups.push(`<optgroup label="Packs caméra">${myPacks.map(p => `<option value="p:${p.id}">${escapeHtml(p.name)}</option>`).join('')}</optgroup>`);
+                }
+                receiverSelect.innerHTML = '<option value="">— Choisir un Big Trap —</option>' + groups.join('');
+                receiverSelect.value = selectedKind === 'pack' ? `p:${selectedPackId}` : `r:${selectedReceiverId}`;
             } else {
                 receiverBox.classList.add('hidden');
             }
 
-            const selectedReceiver = myReceivers.find(r => r.id === selectedReceiverId) || null;
+            const selectedReceiver = selectedKind === 'receiver' ? (myReceivers.find(r => r.id === selectedReceiverId) || null) : null;
+            const selectedPack = selectedKind === 'pack' ? (myPacks.find(p => p.id === selectedPackId) || null) : null;
 
             // Bouton "État de la porte" : visible seulement si le récepteur choisi l'autorise
             if (selectedReceiver && selectedReceiver.allow_status) statusWrapper.classList.remove('hidden');
             else statusWrapper.classList.add('hidden');
+
+            // Bascule entre le bloc "porte" (récepteur) et le bloc "caméra" (pack)
+            if (selectedPack) {
+                receiverControlBlock.classList.add('hidden');
+                packCameraBlock.classList.remove('hidden');
+                renderPackCameraView(selectedPack);
+            } else {
+                receiverControlBlock.classList.remove('hidden');
+                packCameraBlock.classList.add('hidden');
+                stopPackVideoPolling();
+            }
 
             let canOperate = false;
 
@@ -799,14 +940,18 @@
                 headerSub.textContent = 'Accès suspendu';
                 doorTitle.textContent = 'Accès suspendu';
                 doorSubtitle.textContent = "Contactez l'administrateur";
-            } else if (myReceivers.length === 0) {
+            } else if (!hasAnyAccess) {
                 blockedBanner.classList.remove('hidden');
-                blockedTitle.textContent = 'Aucun récepteur attribué';
-                blockedDesc.textContent = "Aucun récepteur ne vous est attribué - Contactez l'administrateur.";
+                blockedTitle.textContent = 'Aucun accès attribué';
+                blockedDesc.textContent = "Aucun récepteur ni pack ne vous est attribué - Contactez l'administrateur.";
                 readyDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
-                headerSub.textContent = 'Aucun récepteur attribué';
-                doorTitle.textContent = 'Aucun récepteur';
+                headerSub.textContent = 'Aucun accès attribué';
+                doorTitle.textContent = 'Aucun accès';
                 doorSubtitle.textContent = "Contactez l'administrateur pour obtenir un accès";
+            } else if (selectedPack) {
+                blockedBanner.classList.add('hidden');
+                readyDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+                headerSub.textContent = `Connecté : ${currentUser.name} — ${selectedPack.name}`;
             } else if (!selectedReceiver) {
                 blockedBanner.classList.add('hidden');
                 readyDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400';
@@ -825,6 +970,59 @@
 
             closeBtn.disabled = !canOperate;
             if (statusBtn) statusBtn.disabled = !canOperate;
+        }
+
+        // --- VUE CAMÉRA D'UN PACK ---
+
+        function stopPackVideoPolling() {
+            if (packVideoInterval) {
+                clearInterval(packVideoInterval);
+                packVideoInterval = null;
+            }
+        }
+
+        function renderPackCameraView(pack) {
+            document.getElementById('pack-camera-title').textContent = pack.name;
+            document.getElementById('pack-comment-text').textContent = pack.comment || '';
+
+            const img = document.getElementById('pack-video-img');
+            const placeholder = document.getElementById('pack-video-placeholder');
+
+            stopPackVideoPolling();
+
+            if (pack.stream_url) {
+                img.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                // Pas de flux vidéo transcodé côté serveur (zéro coût d'infra) :
+                // on simule un "live" en rechargeant périodiquement un instantané
+                // (snapshot JPEG) exposé par l'installation locale de l'utilisateur.
+                const refreshSnapshot = () => {
+                    const sep = pack.stream_url.includes('?') ? '&' : '?';
+                    img.src = `${pack.stream_url}${sep}t=${Date.now()}`;
+                };
+                refreshSnapshot();
+                packVideoInterval = setInterval(refreshSnapshot, 1500);
+            } else {
+                img.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+            }
+
+            document.querySelectorAll('.pack-arrow-btn').forEach(btn => {
+                btn.disabled = !pack.can_move;
+            });
+        }
+
+        async function movePackCamera(direction) {
+            if (!selectedPackId) return;
+            if (navigator.vibrate) navigator.vibrate(30);
+            try {
+                await api(`/packs/${selectedPackId}/move`, {
+                    method: 'POST',
+                    body: JSON.stringify({ direction }),
+                });
+            } catch (e) {
+                showToast(e.data?.error || 'Impossible de déplacer la caméra.', 'error');
+            }
         }
 
         // --- DÉCLENCHEMENT DE LA COMMANDE ---
@@ -969,7 +1167,7 @@
 
         function switchAdminSubTab(subTab) {
             if (!isAdminAuthenticated) return;
-            ['users', 'receiver', 'logs', 'comm', 'credits'].forEach(tab => {
+            ['users', 'receiver', 'packs', 'logs', 'comm', 'credits'].forEach(tab => {
                 const section = document.getElementById(`admin-sub-${tab}`);
                 const btn = document.getElementById(`admin-tab-${tab}`);
                 if (tab === subTab) {
@@ -983,12 +1181,14 @@
             if (subTab === 'logs') renderAdminLogs();
             if (subTab === 'users') renderAdminUsers();
             if (subTab === 'receiver') renderAdminReceivers();
+            if (subTab === 'packs') renderAdminPacks();
             if (subTab === 'comm') renderAdminComm();
             if (subTab === 'credits') renderAdminCredits();
         }
 
         async function refreshAdminPanel() {
             await renderAdminReceivers();
+            await renderAdminPacks();
             await renderAdminUsers();
             await renderAdminLogs();
             // L'onglet Communication n'est chargé que lorsqu'on l'ouvre
@@ -1015,19 +1215,35 @@
             `).join('');
         }
 
+        function renderNewUserPackCheckboxes() {
+            const container = document.getElementById('new-user-packs-list');
+            if (cachedPacks.length === 0) {
+                container.innerHTML = '<span class="text-[11px] text-slate-500">Aucun pack créé pour le moment.</span>';
+                return;
+            }
+            container.innerHTML = cachedPacks.map(p => `
+                <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200 cursor-pointer">
+                    <input type="checkbox" class="new-user-pack-checkbox" value="${p.id}">
+                    <span>${escapeHtml(p.name)}</span>
+                </label>
+            `).join('');
+        }
+
         async function addUser(event) {
             event.preventDefault();
             const name = document.getElementById('new-user-name').value.trim();
             const code = document.getElementById('new-user-code').value.trim();
             const status = document.getElementById('new-user-status').value;
             const receiverIds = Array.from(document.querySelectorAll('.new-user-receiver-checkbox:checked')).map(cb => cb.value);
+            const packIds = Array.from(document.querySelectorAll('.new-user-pack-checkbox:checked')).map(cb => cb.value);
             if (!name || !code) return;
 
             try {
-                await api('/admin/users', { method: 'POST', body: JSON.stringify({ name, code, status, receiverIds }) });
+                await api('/admin/users', { method: 'POST', body: JSON.stringify({ name, code, status, receiverIds, packIds }) });
                 document.getElementById('new-user-name').value = '';
                 document.getElementById('new-user-code').value = '';
                 document.querySelectorAll('.new-user-receiver-checkbox').forEach(cb => cb.checked = false);
+                document.querySelectorAll('.new-user-pack-checkbox').forEach(cb => cb.checked = false);
                 await renderAdminUsers();
                 // Le code n'est jamais stocké en clair côté serveur : c'est la
                 // seule fois où il peut être transmis depuis cet écran.
@@ -1099,6 +1315,23 @@
             }
         }
 
+        function toggleUserPacksEditor(userId) {
+            const el = document.getElementById(`user-packs-edit-${userId}`);
+            if (el) el.classList.toggle('hidden');
+        }
+
+        async function saveUserPacks(userId) {
+            const checkboxes = document.querySelectorAll(`.user-pack-checkbox-${userId}:checked`);
+            const packIds = Array.from(checkboxes).map(cb => cb.value);
+            try {
+                await api(`/admin/users/${userId}`, { method: 'PATCH', body: JSON.stringify({ packIds }) });
+                await renderAdminUsers();
+                showToast('Packs mis à jour pour cet utilisateur.', 'success');
+            } catch (e) {
+                showToast(e.data?.error || 'Erreur lors de la mise à jour.', 'error');
+            }
+        }
+
         async function renderAdminUsers() {
             const container = document.getElementById('admin-users-list');
             const countLabel = document.getElementById('users-count-label');
@@ -1111,6 +1344,7 @@
             }
 
             renderNewUserReceiverCheckboxes();
+            renderNewUserPackCheckboxes();
             countLabel.textContent = `${cachedUsers.length} utilisateur${cachedUsers.length > 1 ? 's' : ''}`;
 
             if (cachedUsers.length === 0) {
@@ -1141,6 +1375,20 @@
                     `;
                 }).join('') || '<span class="text-[11px] text-slate-500">Aucun récepteur créé.</span>';
 
+                const packChips = user.packs.length > 0
+                    ? user.packs.map(p => `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">${escapeHtml(p.name)}</span>`).join('')
+                    : '<span class="text-[10px] text-slate-500">Aucun pack</span>';
+
+                const packCheckboxes = cachedPacks.map(p => {
+                    const checked = user.packs.some(up => up.id === p.id) ? 'checked' : '';
+                    return `
+                        <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-200 cursor-pointer">
+                            <input type="checkbox" class="user-pack-checkbox-${user.id}" value="${p.id}" ${checked}>
+                            <span>${escapeHtml(p.name)}</span>
+                        </label>
+                    `;
+                }).join('') || '<span class="text-[11px] text-slate-500">Aucun pack créé.</span>';
+
                 return `
                 <div class="glass-panel rounded-xl p-3.5 space-y-2.5 border ${isActive ? 'border-slate-700/70' : 'border-rose-500/30'}">
                     <div class="flex items-center justify-between">
@@ -1169,6 +1417,20 @@
                         <div class="flex flex-wrap gap-1.5">${receiverCheckboxes}</div>
                         <button type="button" onclick="saveUserReceivers('${user.id}')" class="w-full py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-semibold">
                             Enregistrer les récepteurs
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5 items-center pt-1 border-t border-slate-800/80">
+                        ${packChips}
+                        <button type="button" onclick="toggleUserPacksEditor('${user.id}')" class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                            Modifier
+                        </button>
+                    </div>
+
+                    <div id="user-packs-edit-${user.id}" class="hidden space-y-2 pt-1 border-t border-slate-800/80">
+                        <div class="flex flex-wrap gap-1.5">${packCheckboxes}</div>
+                        <button type="button" onclick="saveUserPacks('${user.id}')" class="w-full py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-semibold">
+                            Enregistrer les packs
                         </button>
                     </div>
 
@@ -1475,6 +1737,139 @@
             } catch (e) {
                 showToast(e.data?.error || 'Erreur lors du changement de PIN.', 'error');
             }
+        }
+
+        // ============================================================
+        // PACKS (admin) — caméra + routeur + relais Wi-Fi 4 canaux
+        // ============================================================
+
+        async function addPack(event) {
+            event.preventDefault();
+            const name = document.getElementById('new-pack-name').value.trim();
+            const comment = document.getElementById('new-pack-comment').value.trim();
+            if (!name) return;
+
+            try {
+                await api('/admin/packs', { method: 'POST', body: JSON.stringify({ name, comment }) });
+                document.getElementById('new-pack-name').value = '';
+                document.getElementById('new-pack-comment').value = '';
+                await renderAdminPacks();
+                await renderAdminUsers();
+                showToast('Pack créé.', 'success');
+            } catch (e) {
+                showToast(e.data?.error || "Erreur lors de la création du pack.", 'error');
+            }
+        }
+
+        async function deletePack(packId) {
+            try {
+                await api(`/admin/packs/${packId}`, { method: 'DELETE' });
+                await renderAdminPacks();
+                await renderAdminUsers();
+                showToast('Pack supprimé.', 'info');
+            } catch (e) {
+                showToast('Erreur lors de la suppression.', 'error');
+            }
+        }
+
+        function togglePackCameraEditor(packId) {
+            const el = document.getElementById(`pack-camera-edit-${packId}`);
+            if (el) el.classList.toggle('hidden');
+        }
+
+        async function savePackCamera(packId) {
+            const streamUrl = document.getElementById(`pack-stream-url-${packId}`).value.trim();
+            const controlUrl = document.getElementById(`pack-control-url-${packId}`).value.trim();
+            try {
+                await api(`/admin/packs/${packId}`, { method: 'PATCH', body: JSON.stringify({ streamUrl, controlUrl }) });
+                await renderAdminPacks();
+                showToast('Paramètres caméra enregistrés.', 'success');
+            } catch (e) {
+                showToast(e.data?.error || "Erreur lors de l'enregistrement.", 'error');
+            }
+        }
+
+        async function renderAdminPacks() {
+            const container = document.getElementById('admin-packs-list');
+            const countLabel = document.getElementById('packs-count-label');
+            try {
+                const data = await api('/admin/packs');
+                cachedPacks = data.packs;
+            } catch (e) {
+                if (!handleAdminAuthError(e)) showToast('Impossible de charger les packs.', 'error');
+                return;
+            }
+
+            countLabel.textContent = `${cachedPacks.length} pack${cachedPacks.length > 1 ? 's' : ''}`;
+            renderNewUserPackCheckboxes();
+
+            if (cachedPacks.length === 0) {
+                container.innerHTML = `
+                    <div class="glass-panel rounded-2xl p-6 text-center space-y-1.5">
+                        <i data-lucide="camera" class="w-7 h-7 text-slate-600 mx-auto"></i>
+                        <p class="text-xs font-medium text-slate-400">Aucun pack créé</p>
+                        <p class="text-[11px] text-slate-500">Créez votre premier pack ci-dessus.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = cachedPacks.map(pack => {
+                const hasStream = Boolean(pack.stream_url);
+                const hasControl = Boolean(pack.control_url);
+                return `
+                <div class="glass-panel rounded-xl p-3.5 space-y-2.5 border border-slate-700/70">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-lg bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 flex items-center justify-center">
+                                <i data-lucide="camera" class="w-4 h-4"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs font-bold text-white">${escapeHtml(pack.name)}</div>
+                                ${pack.comment ? `<div class="text-[11px] text-slate-500">${escapeHtml(pack.comment)}</div>` : ''}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5 items-center">
+                        <span class="text-[10px] px-2 py-0.5 rounded-full border ${hasStream ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-slate-800 text-slate-500 border-slate-700'}">
+                            ${hasStream ? 'Flux vidéo configuré' : 'Flux vidéo non configuré'}
+                        </span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full border ${hasControl ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-slate-800 text-slate-500 border-slate-700'}">
+                            ${hasControl ? 'Contrôle caméra configuré' : 'Contrôle caméra non configuré'}
+                        </span>
+                        <button type="button" onclick="togglePackCameraEditor('${pack.id}')" class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                            Paramètres caméra
+                        </button>
+                    </div>
+
+                    <div id="pack-camera-edit-${pack.id}" class="hidden space-y-2 pt-1 border-t border-slate-800/80">
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">URL du flux vidéo (snapshot JPEG rafraîchi)</label>
+                            <input type="text" id="pack-stream-url-${pack.id}" value="${escapeHtml(pack.stream_url || '')}" placeholder="Ex: https://mon-nas.ddns.net/camera1/snapshot.jpg"
+                                class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-mono text-white focus:outline-none focus:border-cyan-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">URL de contrôle caméra (relais local, jamais exposée aux utilisateurs)</label>
+                            <input type="text" id="pack-control-url-${pack.id}" value="${escapeHtml(pack.control_url || '')}" placeholder="Ex: https://mon-nas.ddns.net/camera1/move"
+                                class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-mono text-white focus:outline-none focus:border-cyan-500">
+                        </div>
+                        <button type="button" onclick="savePackCamera('${pack.id}')" class="w-full py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-semibold">
+                            Enregistrer les paramètres caméra
+                        </button>
+                    </div>
+
+                    <div class="pt-1 border-t border-slate-800/80">
+                        <button type="button" onclick="deletePack('${pack.id}')" class="w-full py-1.5 px-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 text-[11px] font-medium flex items-center justify-center gap-1 transition">
+                            <i data-lucide="trash-2" class="w-3 h-3"></i><span>Supprimer le pack</span>
+                        </button>
+                    </div>
+                </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
         }
 
         // ============================================================
