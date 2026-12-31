@@ -87,15 +87,28 @@ router.get('/users', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(`
     SELECT u.id, u.name, u.status, u.created_at,
            COALESCE(
-             json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY r.name)
+             json_agg(DISTINCT jsonb_build_object('id', r.id, 'name', r.name))
              FILTER (WHERE r.id IS NOT NULL), '[]'
-           ) AS receivers
+           ) AS receivers,
+           COALESCE(
+             json_agg(DISTINCT jsonb_build_object('id', p.id, 'name', p.name))
+             FILTER (WHERE p.id IS NOT NULL), '[]'
+           ) AS packs
     FROM users u
     LEFT JOIN user_receivers ur ON ur.user_id = u.id
     LEFT JOIN receivers r ON r.id = ur.receiver_id
+    LEFT JOIN user_packs up ON up.user_id = u.id
+    LEFT JOIN packs p ON p.id = up.pack_id
     GROUP BY u.id
     ORDER BY u.created_at DESC
   `);
+  // Le tri par nom se fait ici (après dédoublonnage) plutôt que dans la
+  // requête : json_agg(DISTINCT ...) ne permet pas un ORDER BY fiable sur
+  // un champ interne de l'objet agrégé.
+  for (const u of rows) {
+    u.receivers.sort((a, b) => a.name.localeCompare(b.name));
+    u.packs.sort((a, b) => a.name.localeCompare(b.name));
+  }
   res.json({ users: rows });
 }));
 
@@ -104,6 +117,7 @@ router.post('/users', asyncHandler(async (req, res) => {
   const code = String(req.body.code || '').trim();
   const status = req.body.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE';
   const receiverIds = Array.isArray(req.body.receiverIds) ? req.body.receiverIds : [];
+  const packIds = Array.isArray(req.body.packIds) ? req.body.packIds : [];
   if (!name || !code) return res.status(400).json({ error: 'Nom et code requis.' });
   if (code.length < MIN_USER_CODE_LENGTH) {
     return res.status(400).json({ error: `Le code doit contenir au moins ${MIN_USER_CODE_LENGTH} caractères.` });
@@ -127,6 +141,12 @@ router.post('/users', asyncHandler(async (req, res) => {
       await client.query(
         'INSERT INTO user_receivers (user_id, receiver_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
         [user.id, rid]
+      );
+    }
+    for (const pid of packIds) {
+      await client.query(
+        'INSERT INTO user_packs (user_id, pack_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+        [user.id, pid]
       );
     }
     await client.query('COMMIT');
@@ -205,6 +225,16 @@ router.patch('/users/:id', asyncHandler(async (req, res) => {
         await client.query(
           'INSERT INTO user_receivers (user_id, receiver_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
           [user.id, rid]
+        );
+      }
+    }
+
+    if (Array.isArray(req.body.packIds)) {
+      await client.query('DELETE FROM user_packs WHERE user_id = $1', [user.id]);
+      for (const pid of req.body.packIds) {
+        await client.query(
+          'INSERT INTO user_packs (user_id, pack_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+          [user.id, pid]
         );
       }
     }
@@ -305,6 +335,72 @@ router.post('/receivers/:id/reveal', asyncHandler(async (req, res) => {
   const { rows } = await pool.query('SELECT sim_number FROM receivers WHERE id = $1', [req.params.id]);
   if (!rows[0]) return res.status(404).json({ error: 'Récepteur introuvable.' });
   res.json({ simNumber: rows[0].sim_number });
+}));
+
+// ============================================================
+// Packs (caméra + routeur + relais Wi-Fi 4 canaux)
+// ============================================================
+// stream_url / control_url sont volontairement optionnels à la création :
+// un pack peut exister comme simple fiche (nom + commentaire) avant que son
+// installation caméra ne soit câblée côté réseau local. control_url n'est
+// jamais renvoyé à l'utilisateur final (voir /me/packs dans public.js) :
+// seul le backend s'en sert pour relayer les commandes de direction.
+
+router.get('/packs', asyncHandler(async (req, res) => {
+  const { rows } = await pool.query(
+    'SELECT id, name, comment, stream_url, control_url, created_at FROM packs ORDER BY name'
+  );
+  res.json({ packs: rows });
+}));
+
+router.post('/packs', asyncHandler(async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const comment = String(req.body.comment || '').trim();
+  const streamUrl = String(req.body.streamUrl || '').trim();
+  const controlUrl = String(req.body.controlUrl || '').trim();
+  if (!name) return res.status(400).json({ error: 'Nom du pack requis.' });
+
+  try {
+    const { rows } = await pool.query(
+      'INSERT INTO packs (name, comment, stream_url, control_url) VALUES ($1,$2,$3,$4) RETURNING id, name, comment, stream_url, control_url, created_at',
+      [name, comment || null, streamUrl || null, controlUrl || null]
+    );
+    res.status(201).json({ pack: rows[0] });
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'Ce nom de pack est déjà utilisé.' });
+    throw e;
+  }
+}));
+
+router.patch('/packs/:id', asyncHandler(async (req, res) => {
+  const fields = [];
+  const values = [];
+  let i = 1;
+  if (req.body.name !== undefined) { fields.push(`name = $${i++}`); values.push(String(req.body.name).trim()); }
+  if (req.body.comment !== undefined) { fields.push(`comment = $${i++}`); values.push(String(req.body.comment).trim() || null); }
+  if (req.body.streamUrl !== undefined) { fields.push(`stream_url = $${i++}`); values.push(String(req.body.streamUrl).trim() || null); }
+  if (req.body.controlUrl !== undefined) { fields.push(`control_url = $${i++}`); values.push(String(req.body.controlUrl).trim() || null); }
+  if (!fields.length) return res.status(400).json({ error: 'Rien à mettre à jour.' });
+
+  fields.push('updated_at = now()');
+  values.push(req.params.id);
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE packs SET ${fields.join(', ')} WHERE id = $${i} RETURNING id, name, comment, stream_url, control_url, created_at`,
+      values
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Pack introuvable.' });
+    res.json({ pack: rows[0] });
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'Ce nom de pack est déjà utilisé.' });
+    throw e;
+  }
+}));
+
+router.delete('/packs/:id', asyncHandler(async (req, res) => {
+  await pool.query('DELETE FROM packs WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
 }));
 
 // ============================================================
