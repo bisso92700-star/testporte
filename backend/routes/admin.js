@@ -7,6 +7,7 @@ const asyncHandler = require('../middleware/asyncHandler');
 const { hashCode } = require('../utils/codeHash');
 const { logLoginAttempt } = require('../utils/accessLog');
 const { getRemainingCredits, getCreditPackPrices, getInvoices } = require('../ovhSms');
+const { computedStreamUrl, computedControlUrl } = require('../utils/relayUrls');
 
 const MIN_USER_CODE_LENGTH = 6;
 
@@ -340,32 +341,60 @@ router.post('/receivers/:id/reveal', asyncHandler(async (req, res) => {
 // ============================================================
 // Packs (caméra + routeur + relais Wi-Fi 4 canaux)
 // ============================================================
-// stream_url / control_url sont volontairement optionnels à la création :
-// un pack peut exister comme simple fiche (nom + commentaire) avant que son
-// installation caméra ne soit câblée côté réseau local. control_url n'est
-// jamais renvoyé à l'utilisateur final (voir /me/packs dans public.js) :
-// seul le backend s'en sert pour relayer les commandes de direction.
+// On ne demande à l'admin QUE les identifiants caméra (camera_ip/cam_user/
+// cam_pass/rtsp_path) : stream_url et control_url sont calculés tout seuls
+// (voir utils/relayUrls.js) à partir de RELAY_BASE_URL + l'id du pack. Le
+// relais déployé sur le NAS va chercher ces mêmes identifiants tout seul
+// (GET /api/relay/cameras) : aucune manipulation sur le NAS n'est nécessaire
+// quand on ajoute/modifie un pack ici. streamUrl/controlUrl restent
+// acceptés en saisie manuelle pour un besoin avancé (ils sont alors
+// prioritaires sur le calcul automatique). cam_pass et control_url calculé
+// ne sont jamais renvoyés à l'utilisateur final (voir /me/packs dans
+// public.js) : seul le backend (et cette interface admin) y a accès.
+
+function packOut(pack) {
+  return {
+    id: pack.id,
+    name: pack.name,
+    comment: pack.comment,
+    cameraIp: pack.camera_ip,
+    camUser: pack.cam_user,
+    camPass: pack.cam_pass,
+    rtspPath: pack.rtsp_path,
+    streamUrlOverride: pack.stream_url,
+    controlUrlOverride: pack.control_url,
+    streamUrl: computedStreamUrl(pack),
+    controlUrl: computedControlUrl(pack),
+    createdAt: pack.created_at,
+  };
+}
 
 router.get('/packs', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT id, name, comment, stream_url, control_url, created_at FROM packs ORDER BY name'
+    'SELECT id, name, comment, stream_url, control_url, camera_ip, cam_user, cam_pass, rtsp_path, created_at FROM packs ORDER BY name'
   );
-  res.json({ packs: rows });
+  res.json({ packs: rows.map(packOut) });
 }));
 
 router.post('/packs', asyncHandler(async (req, res) => {
   const name = String(req.body.name || '').trim();
   const comment = String(req.body.comment || '').trim();
+  const cameraIp = String(req.body.cameraIp || '').trim();
+  const camUser = String(req.body.camUser || '').trim();
+  const camPass = String(req.body.camPass || '').trim();
+  const rtspPath = String(req.body.rtspPath || 'stream2').trim() || 'stream2';
   const streamUrl = String(req.body.streamUrl || '').trim();
   const controlUrl = String(req.body.controlUrl || '').trim();
   if (!name) return res.status(400).json({ error: 'Nom du pack requis.' });
 
   try {
     const { rows } = await pool.query(
-      'INSERT INTO packs (name, comment, stream_url, control_url) VALUES ($1,$2,$3,$4) RETURNING id, name, comment, stream_url, control_url, created_at',
-      [name, comment || null, streamUrl || null, controlUrl || null]
+      `INSERT INTO packs (name, comment, camera_ip, cam_user, cam_pass, rtsp_path, stream_url, control_url)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       RETURNING id, name, comment, stream_url, control_url, camera_ip, cam_user, cam_pass, rtsp_path, created_at`,
+      [name, comment || null, cameraIp || null, camUser || null, camPass || null, rtspPath, streamUrl || null, controlUrl || null]
     );
-    res.status(201).json({ pack: rows[0] });
+    res.status(201).json({ pack: packOut(rows[0]) });
   } catch (e) {
     if (e.code === '23505') return res.status(409).json({ error: 'Ce nom de pack est déjà utilisé.' });
     throw e;
@@ -378,6 +407,10 @@ router.patch('/packs/:id', asyncHandler(async (req, res) => {
   let i = 1;
   if (req.body.name !== undefined) { fields.push(`name = $${i++}`); values.push(String(req.body.name).trim()); }
   if (req.body.comment !== undefined) { fields.push(`comment = $${i++}`); values.push(String(req.body.comment).trim() || null); }
+  if (req.body.cameraIp !== undefined) { fields.push(`camera_ip = $${i++}`); values.push(String(req.body.cameraIp).trim() || null); }
+  if (req.body.camUser !== undefined) { fields.push(`cam_user = $${i++}`); values.push(String(req.body.camUser).trim() || null); }
+  if (req.body.camPass !== undefined) { fields.push(`cam_pass = $${i++}`); values.push(String(req.body.camPass).trim() || null); }
+  if (req.body.rtspPath !== undefined) { fields.push(`rtsp_path = $${i++}`); values.push(String(req.body.rtspPath).trim() || 'stream2'); }
   if (req.body.streamUrl !== undefined) { fields.push(`stream_url = $${i++}`); values.push(String(req.body.streamUrl).trim() || null); }
   if (req.body.controlUrl !== undefined) { fields.push(`control_url = $${i++}`); values.push(String(req.body.controlUrl).trim() || null); }
   if (!fields.length) return res.status(400).json({ error: 'Rien à mettre à jour.' });
@@ -387,11 +420,11 @@ router.patch('/packs/:id', asyncHandler(async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `UPDATE packs SET ${fields.join(', ')} WHERE id = $${i} RETURNING id, name, comment, stream_url, control_url, created_at`,
+      `UPDATE packs SET ${fields.join(', ')} WHERE id = $${i} RETURNING id, name, comment, stream_url, control_url, camera_ip, cam_user, cam_pass, rtsp_path, created_at`,
       values
     );
     if (!rows[0]) return res.status(404).json({ error: 'Pack introuvable.' });
-    res.json({ pack: rows[0] });
+    res.json({ pack: packOut(rows[0]) });
   } catch (e) {
     if (e.code === '23505') return res.status(409).json({ error: 'Ce nom de pack est déjà utilisé.' });
     throw e;
