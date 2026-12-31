@@ -361,8 +361,6 @@ function packOut(pack) {
     camUser: pack.cam_user,
     camPass: pack.cam_pass,
     rtspPath: pack.rtsp_path,
-    cameraType: pack.camera_type,
-    onvifPort: pack.onvif_port,
     streamUrlOverride: pack.stream_url,
     controlUrlOverride: pack.control_url,
     streamUrl: computedStreamUrl(pack),
@@ -373,7 +371,7 @@ function packOut(pack) {
 
 router.get('/packs', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT id, name, comment, stream_url, control_url, camera_ip, cam_user, cam_pass, rtsp_path, camera_type, onvif_port, created_at FROM packs ORDER BY name'
+    'SELECT id, name, comment, stream_url, control_url, camera_ip, cam_user, cam_pass, rtsp_path, created_at FROM packs ORDER BY name'
   );
   res.json({ packs: rows.map(packOut) });
 }));
@@ -385,18 +383,16 @@ router.post('/packs', asyncHandler(async (req, res) => {
   const camUser = String(req.body.camUser || '').trim();
   const camPass = String(req.body.camPass || '').trim();
   const rtspPath = String(req.body.rtspPath || 'stream2').trim() || 'stream2';
-  const cameraType = String(req.body.cameraType || 'tapo').trim() === 'onvif' ? 'onvif' : 'tapo';
-  const onvifPort = String(req.body.onvifPort || '').trim();
   const streamUrl = String(req.body.streamUrl || '').trim();
   const controlUrl = String(req.body.controlUrl || '').trim();
   if (!name) return res.status(400).json({ error: 'Nom du pack requis.' });
 
   try {
     const { rows } = await pool.query(
-      `INSERT INTO packs (name, comment, camera_ip, cam_user, cam_pass, rtsp_path, camera_type, onvif_port, stream_url, control_url)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-       RETURNING id, name, comment, stream_url, control_url, camera_ip, cam_user, cam_pass, rtsp_path, camera_type, onvif_port, created_at`,
-      [name, comment || null, cameraIp || null, camUser || null, camPass || null, rtspPath, cameraType, onvifPort || null, streamUrl || null, controlUrl || null]
+      `INSERT INTO packs (name, comment, camera_ip, cam_user, cam_pass, rtsp_path, stream_url, control_url)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       RETURNING id, name, comment, stream_url, control_url, camera_ip, cam_user, cam_pass, rtsp_path, created_at`,
+      [name, comment || null, cameraIp || null, camUser || null, camPass || null, rtspPath, streamUrl || null, controlUrl || null]
     );
     res.status(201).json({ pack: packOut(rows[0]) });
   } catch (e) {
@@ -415,8 +411,6 @@ router.patch('/packs/:id', asyncHandler(async (req, res) => {
   if (req.body.camUser !== undefined) { fields.push(`cam_user = $${i++}`); values.push(String(req.body.camUser).trim() || null); }
   if (req.body.camPass !== undefined) { fields.push(`cam_pass = $${i++}`); values.push(String(req.body.camPass).trim() || null); }
   if (req.body.rtspPath !== undefined) { fields.push(`rtsp_path = $${i++}`); values.push(String(req.body.rtspPath).trim() || 'stream2'); }
-  if (req.body.cameraType !== undefined) { fields.push(`camera_type = $${i++}`); values.push(String(req.body.cameraType).trim() === 'onvif' ? 'onvif' : 'tapo'); }
-  if (req.body.onvifPort !== undefined) { fields.push(`onvif_port = $${i++}`); values.push(String(req.body.onvifPort).trim() || null); }
   if (req.body.streamUrl !== undefined) { fields.push(`stream_url = $${i++}`); values.push(String(req.body.streamUrl).trim() || null); }
   if (req.body.controlUrl !== undefined) { fields.push(`control_url = $${i++}`); values.push(String(req.body.controlUrl).trim() || null); }
   if (!fields.length) return res.status(400).json({ error: 'Rien à mettre à jour.' });
@@ -426,7 +420,7 @@ router.patch('/packs/:id', asyncHandler(async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `UPDATE packs SET ${fields.join(', ')} WHERE id = $${i} RETURNING id, name, comment, stream_url, control_url, camera_ip, cam_user, cam_pass, rtsp_path, camera_type, onvif_port, created_at`,
+      `UPDATE packs SET ${fields.join(', ')} WHERE id = $${i} RETURNING id, name, comment, stream_url, control_url, camera_ip, cam_user, cam_pass, rtsp_path, created_at`,
       values
     );
     if (!rows[0]) return res.status(404).json({ error: 'Pack introuvable.' });
