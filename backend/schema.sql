@@ -103,3 +103,30 @@ CREATE TABLE IF NOT EXISTS comm_message_users (
     user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     PRIMARY KEY (message_id, user_id)
 );
+
+-- Un pack = caméra + routeur + relais Wi-Fi 4 canaux, vendu/installé comme un
+-- ensemble. stream_url et control_url sont optionnels et renseignés une fois
+-- l'installation caméra câblée côté réseau local de l'utilisateur (NAS, box
+-- domestique...) ; tant qu'ils sont vides, le pack reste utilisable comme
+-- simple fiche (nom + commentaire) sans fonctionnalité caméra active.
+CREATE TABLE IF NOT EXISTS packs (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        TEXT NOT NULL UNIQUE,
+    comment     TEXT,
+    -- URL d'une image (snapshot JPEG) rafraîchie périodiquement côté
+    -- interface pour simuler un flux "live" sans transcodage serveur.
+    stream_url  TEXT,
+    -- Point de contrôle local (ex: petit relais tournant sur le NAS) auquel
+    -- le backend transmet les ordres de direction de la caméra. Jamais
+    -- exposé au navigateur : seul le backend l'appelle.
+    control_url TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Association many-to-many : quel utilisateur a accès à quel pack
+CREATE TABLE IF NOT EXISTS user_packs (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    pack_id UUID NOT NULL REFERENCES packs(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, pack_id)
+);
