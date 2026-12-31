@@ -1849,13 +1849,21 @@
             if (el) el.classList.toggle('hidden');
         }
 
+        function togglePackCameraType(packId) {
+            const type = document.getElementById(`pack-camera-type-${packId}`).value;
+            const onvifField = document.getElementById(`pack-onvif-port-wrap-${packId}`);
+            if (onvifField) onvifField.classList.toggle('hidden', type !== 'onvif');
+        }
+
         async function savePackCamera(packId) {
             const cameraIp = document.getElementById(`pack-camera-ip-${packId}`).value.trim();
             const camUser = document.getElementById(`pack-cam-user-${packId}`).value.trim();
             const camPass = document.getElementById(`pack-cam-pass-${packId}`).value.trim();
             const rtspPath = document.getElementById(`pack-rtsp-path-${packId}`).value;
+            const cameraType = document.getElementById(`pack-camera-type-${packId}`).value;
+            const onvifPort = document.getElementById(`pack-onvif-port-${packId}`).value.trim();
             try {
-                await api(`/admin/packs/${packId}`, { method: 'PATCH', body: JSON.stringify({ cameraIp, camUser, camPass, rtspPath }) });
+                await api(`/admin/packs/${packId}`, { method: 'PATCH', body: JSON.stringify({ cameraIp, camUser, camPass, rtspPath, cameraType, onvifPort }) });
                 await renderAdminPacks();
                 showToast('Paramètres caméra enregistrés. Le relais du NAS les récupérera automatiquement.', 'success');
             } catch (e) {
@@ -1923,6 +1931,18 @@
                         <div>
                             <label class="block text-[11px] text-slate-400 mb-1">IP locale de la caméra (ajoutez :port si le flux RTSP n'est pas sur le port 554 par défaut)</label>
                             <input type="text" id="pack-camera-ip-${pack.id}" value="${escapeHtml(pack.cameraIp || '')}" placeholder="Ex: 192.168.50.150 ou 192.168.50.150:8089"
+                                class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-mono text-white focus:outline-none focus:border-cyan-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-400 mb-1">Type de caméra (protocole de pilotage des flèches)</label>
+                            <select id="pack-camera-type-${pack.id}" onchange="togglePackCameraType('${pack.id}')" class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white focus:outline-none focus:border-cyan-500">
+                                <option value="tapo" ${(pack.cameraType || 'tapo') === 'tapo' ? 'selected' : ''}>Tapo (compte caméra Tapo)</option>
+                                <option value="onvif" ${pack.cameraType === 'onvif' ? 'selected' : ''}>ONVIF générique (ex: Foscam)</option>
+                            </select>
+                        </div>
+                        <div id="pack-onvif-port-wrap-${pack.id}" class="${pack.cameraType === 'onvif' ? '' : 'hidden'}">
+                            <label class="block text-[11px] text-slate-400 mb-1">Port ONVIF de la caméra (différent du port vidéo, variable selon la marque)</label>
+                            <input type="text" id="pack-onvif-port-${pack.id}" value="${escapeHtml(pack.onvifPort || '')}" placeholder="Ex: 8080, 2020, 8899..."
                                 class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-mono text-white focus:outline-none focus:border-cyan-500">
                         </div>
                         <div class="grid grid-cols-2 gap-2">
