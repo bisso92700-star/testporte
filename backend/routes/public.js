@@ -90,6 +90,24 @@ router.get('/me/receivers', requireUser, asyncHandler(async (req, res) => {
   res.json({ receivers: rows });
 }));
 
+// Packs (caméra) auxquels l'utilisateur connecté a accès. control_url n'est
+// JAMAIS renvoyé ici : c'est le point de contrôle local (NAS...) et il ne
+// doit être connu que du backend, qui seul l'appelle (voir /packs/:id/move
+// ci-dessous). can_move indique juste au frontend s'il doit activer les
+// flèches de direction.
+router.get('/me/packs', requireUser, asyncHandler(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT p.id, p.name, p.comment, p.stream_url,
+            (p.control_url IS NOT NULL AND p.control_url <> '') AS can_move
+     FROM packs p
+     JOIN user_packs up ON up.pack_id = p.id
+     WHERE up.user_id = $1
+     ORDER BY p.name`,
+    [req.userId]
+  );
+  res.json({ packs: rows });
+}));
+
 // Messages de communication actifs pour le bandeau de la page publique.
 // Accessible SANS connexion (les messages "visible même déconnecté" doivent
 // être vus par tout le monde) ; si un jeton utilisateur valide et non révoqué
@@ -194,6 +212,51 @@ router.post('/door/command', commandLimiter, requireUser, asyncHandler(async (re
     console.error('Erreur envoi de la commande OVHcloud :', e.message);
     await logAccess(user, actionLabelBase, 'Échec envoi Commande', receiver);
     return res.status(502).json({ error: "Échec de l'envoi de la commande. Réessayez ou contactez l'administrateur." });
+  }
+}));
+
+// Pilotage de la caméra d'un pack (flèches directionnelles). Big Trap ne
+// parle jamais directement à la caméra : le backend relaie simplement la
+// direction demandée vers control_url, le point de contrôle local propre à
+// l'installation de l'utilisateur (ex: petit relais tournant sur son NAS,
+// qui lui sait parler à la caméra en RTSP/ONVIF/API locale). L'accès est
+// revérifié en base à chaque appel, comme pour /door/command.
+const packMoveLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de commandes caméra. Patientez un instant.' },
+});
+
+router.post('/packs/:id/move', packMoveLimiter, requireUser, asyncHandler(async (req, res) => {
+  const direction = String(req.body.direction || '');
+  if (!['up', 'down', 'left', 'right', 'home'].includes(direction)) {
+    return res.status(400).json({ error: 'Direction invalide.' });
+  }
+
+  const { rows } = await pool.query(
+    `SELECT p.id, p.name, p.control_url
+     FROM packs p
+     JOIN user_packs up ON up.pack_id = p.id
+     WHERE p.id = $1 AND up.user_id = $2`,
+    [req.params.id, req.userId]
+  );
+  const pack = rows[0];
+  if (!pack) return res.status(403).json({ error: "Vous n'avez pas accès à ce pack." });
+  if (!pack.control_url) {
+    return res.status(409).json({ error: 'Contrôle caméra non configuré pour ce pack. Contactez l’administrateur.' });
+  }
+
+  try {
+    const url = new URL(pack.control_url);
+    url.searchParams.set('direction', direction);
+    const response = await fetch(url.toString(), { method: 'POST', signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error(`Réponse HTTP ${response.status}`);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('Erreur contrôle caméra pack', pack.id, ':', e.message);
+    res.status(502).json({ error: 'Impossible de joindre le contrôle caméra (vérifiez que le relais local est bien en ligne).' });
   }
 }));
 
