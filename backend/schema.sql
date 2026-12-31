@@ -128,6 +128,10 @@ CREATE TABLE IF NOT EXISTS packs (
     cam_user    TEXT,
     cam_pass    TEXT,
     rtsp_path   TEXT NOT NULL DEFAULT 'stream2',
+    -- Protocole de contrôle pan/tilt : 'tapo' (pytapo, port 443 fixe) ou
+    -- 'onvif' (caméras génériques type Foscam - onvif_port requis alors).
+    camera_type TEXT NOT NULL DEFAULT 'tapo',
+    onvif_port  TEXT,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
