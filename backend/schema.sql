@@ -120,6 +120,14 @@ CREATE TABLE IF NOT EXISTS packs (
     -- le backend transmet les ordres de direction de la caméra. Jamais
     -- exposé au navigateur : seul le backend l'appelle.
     control_url TEXT,
+    -- Identifiants caméra : remplis ici, le relais déployé sur le NAS les
+    -- récupère tout seul (GET /api/relay/cameras) et calcule lui-même
+    -- stream_url/control_url ci-dessus. Plus besoin de toucher au NAS pour
+    -- ajouter un pack : tout se fait depuis l'admin.
+    camera_ip   TEXT,
+    cam_user    TEXT,
+    cam_pass    TEXT,
+    rtsp_path   TEXT NOT NULL DEFAULT 'stream2',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
