@@ -6,6 +6,7 @@ const { sendSms } = require('../ovhSms');
 const asyncHandler = require('../middleware/asyncHandler');
 const { hashCode } = require('../utils/codeHash');
 const { logLoginAttempt } = require('../utils/accessLog');
+const { computedStreamUrl, computedControlUrl } = require('../utils/relayUrls');
 
 const router = express.Router();
 
@@ -97,15 +98,22 @@ router.get('/me/receivers', requireUser, asyncHandler(async (req, res) => {
 // flèches de direction.
 router.get('/me/packs', requireUser, asyncHandler(async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT p.id, p.name, p.comment, p.stream_url,
-            (p.control_url IS NOT NULL AND p.control_url <> '') AS can_move
+    `SELECT p.id, p.name, p.comment, p.stream_url, p.control_url, p.camera_ip
      FROM packs p
      JOIN user_packs up ON up.pack_id = p.id
      WHERE up.user_id = $1
      ORDER BY p.name`,
     [req.userId]
   );
-  res.json({ packs: rows });
+  res.json({
+    packs: rows.map((p) => ({
+      id: p.id,
+      name: p.name,
+      comment: p.comment,
+      stream_url: computedStreamUrl(p),
+      can_move: Boolean(computedControlUrl(p)),
+    })),
+  });
 }));
 
 // Messages de communication actifs pour le bandeau de la page publique.
@@ -236,7 +244,7 @@ router.post('/packs/:id/move', packMoveLimiter, requireUser, asyncHandler(async 
   }
 
   const { rows } = await pool.query(
-    `SELECT p.id, p.name, p.control_url
+    `SELECT p.id, p.name, p.control_url, p.camera_ip
      FROM packs p
      JOIN user_packs up ON up.pack_id = p.id
      WHERE p.id = $1 AND up.user_id = $2`,
@@ -244,12 +252,13 @@ router.post('/packs/:id/move', packMoveLimiter, requireUser, asyncHandler(async 
   );
   const pack = rows[0];
   if (!pack) return res.status(403).json({ error: "Vous n'avez pas accès à ce pack." });
-  if (!pack.control_url) {
+  const controlUrl = computedControlUrl(pack);
+  if (!controlUrl) {
     return res.status(409).json({ error: 'Contrôle caméra non configuré pour ce pack. Contactez l’administrateur.' });
   }
 
   try {
-    const url = new URL(pack.control_url);
+    const url = new URL(controlUrl);
     url.searchParams.set('direction', direction);
     const response = await fetch(url.toString(), { method: 'POST', signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error(`Réponse HTTP ${response.status}`);
@@ -258,6 +267,36 @@ router.post('/packs/:id/move', packMoveLimiter, requireUser, asyncHandler(async 
     console.error('Erreur contrôle caméra pack', pack.id, ':', e.message);
     res.status(502).json({ error: 'Impossible de joindre le contrôle caméra (vérifiez que le relais local est bien en ligne).' });
   }
+}));
+
+// ============================================================
+// Config caméras pour le relais (NAS). Appelée uniquement par le relais
+// lui-même, jamais par un navigateur : protégée par RELAY_SECRET (un
+// secret partagé, distinct du PIN admin et des codes utilisateurs), à
+// définir UNE SEULE FOIS dans les variables d'environnement du backend ET
+// dans docker-compose.yml sur le NAS. Elle ne change jamais ensuite, même
+// en ajoutant/modifiant des packs : c'est tout l'intérêt de ce mécanisme.
+router.get('/relay/cameras', asyncHandler(async (req, res) => {
+  const secret = process.env.RELAY_SECRET;
+  if (!secret || req.query.secret !== secret) {
+    return res.status(401).json({ error: 'Secret relais invalide ou manquant.' });
+  }
+
+  const { rows } = await pool.query(
+    `SELECT id, camera_ip, cam_user, cam_pass, rtsp_path
+     FROM packs
+     WHERE camera_ip IS NOT NULL AND camera_ip <> ''
+     ORDER BY name`
+  );
+  res.json({
+    cameras: rows.map((r) => ({
+      id: r.id,
+      cameraIp: r.camera_ip,
+      camUser: r.cam_user,
+      camPass: r.cam_pass,
+      rtspPath: r.rtsp_path,
+    })),
+  });
 }));
 
 module.exports = router;
