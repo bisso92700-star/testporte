@@ -283,7 +283,7 @@ router.get('/relay/cameras', asyncHandler(async (req, res) => {
   }
 
   const { rows } = await pool.query(
-    `SELECT id, camera_ip, cam_user, cam_pass, rtsp_path
+    `SELECT id, camera_ip, cam_user, cam_pass, rtsp_path, camera_type, onvif_port
      FROM packs
      WHERE camera_ip IS NOT NULL AND camera_ip <> ''
      ORDER BY name`
@@ -295,6 +295,8 @@ router.get('/relay/cameras', asyncHandler(async (req, res) => {
       camUser: r.cam_user,
       camPass: r.cam_pass,
       rtspPath: r.rtsp_path,
+      cameraType: r.camera_type,
+      onvifPort: r.onvif_port,
     })),
   });
 }));
