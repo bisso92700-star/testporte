@@ -239,6 +239,7 @@
                         </span>
                     </div>
                     <div id="pack-video-wrapper" class="relative w-full aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
+                        <video id="pack-video-el" class="hidden w-full h-full object-cover" autoplay muted playsinline></video>
                         <img id="pack-video-img" class="hidden w-full h-full object-cover" alt="Flux caméra en direct">
                         <div id="pack-video-placeholder" class="text-center p-4 space-y-1.5">
                             <i data-lucide="video-off" class="w-7 h-7 text-slate-600 mx-auto"></i>
@@ -974,10 +975,39 @@
 
         // --- VUE CAMÉRA D'UN PACK ---
 
+        let hlsInstance = null;   // instance hls.js active, s'il y en a une
+        let hlsScriptPromise = null;
+
+        // Charge hls.js depuis un CDN à la demande (uniquement quand un pack
+        // a un flux .m3u8 et que le navigateur n'a pas le support HLS natif).
+        function loadHlsLibrary() {
+            if (window.Hls) return Promise.resolve();
+            if (hlsScriptPromise) return hlsScriptPromise;
+            hlsScriptPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = 'https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js';
+                script.onload = resolve;
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
+            return hlsScriptPromise;
+        }
+
         function stopPackVideoPolling() {
             if (packVideoInterval) {
                 clearInterval(packVideoInterval);
                 packVideoInterval = null;
+            }
+            if (hlsInstance) {
+                hlsInstance.destroy();
+                hlsInstance = null;
+            }
+            const video = document.getElementById('pack-video-el');
+            if (video) {
+                video.pause();
+                video.removeAttribute('src');
+                video.load();
+                video.classList.add('hidden');
             }
         }
 
@@ -986,24 +1016,66 @@
             document.getElementById('pack-comment-text').textContent = pack.comment || '';
 
             const img = document.getElementById('pack-video-img');
+            const video = document.getElementById('pack-video-el');
             const placeholder = document.getElementById('pack-video-placeholder');
+            const placeholderText = placeholder.querySelector('p');
 
             stopPackVideoPolling();
+            img.classList.add('hidden');
+            placeholderText.textContent = 'Flux vidéo non configuré pour ce pack.';
 
-            if (pack.stream_url) {
+            const streamUrl = pack.stream_url || '';
+            const isHls = /\.m3u8(\?|$)/i.test(streamUrl);
+
+            if (isHls) {
+                // Vraie vidéo compressée (H.264 bas débit transcodée côté NAS),
+                // lue nativement par le navigateur : bien plus fluide qu'un
+                // rechargement d'images, pour un coût data proche d'une image
+                // rechargée toutes les 1-2 secondes grâce à la compression vidéo.
+                placeholder.classList.add('hidden');
+                video.classList.remove('hidden');
+                if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                    // Safari / iOS savent lire le HLS nativement, sans hls.js.
+                    video.src = streamUrl;
+                    video.play().catch(() => {});
+                } else {
+                    loadHlsLibrary().then(() => {
+                        if (!window.Hls || !window.Hls.isSupported()) {
+                            video.classList.add('hidden');
+                            placeholderText.textContent = 'Votre navigateur ne supporte pas la lecture de ce flux vidéo.';
+                            placeholder.classList.remove('hidden');
+                            return;
+                        }
+                        // Priorité donnée à la fluidité plutôt qu'au direct minute
+                        // près : davantage de marge de buffer avant lecture, pour
+                        // absorber les petits à-coups réseau/NAS sans saccade.
+                        hlsInstance = new window.Hls({ liveSyncDurationCount: 4, liveMaxLatencyDurationCount: 8 });
+                        hlsInstance.loadSource(streamUrl);
+                        hlsInstance.attachMedia(video);
+                        hlsInstance.on(window.Hls.Events.ERROR, (event, data) => {
+                            if (data.fatal) console.error('Erreur de lecture HLS :', data);
+                        });
+                        video.play().catch(() => {});
+                    }).catch(() => {
+                        video.classList.add('hidden');
+                        placeholderText.textContent = 'Impossible de charger le lecteur vidéo.';
+                        placeholder.classList.remove('hidden');
+                    });
+                }
+            } else if (streamUrl) {
+                // Solution de repli : instantané JPEG rechargé périodiquement
+                // (pas de transcodage vidéo côté NAS). Intervalle volontairement
+                // espacé (10s) par prudence sur la consommation data 4G.
                 img.classList.remove('hidden');
                 placeholder.classList.add('hidden');
-                // Pas de flux vidéo transcodé côté serveur (zéro coût d'infra) :
-                // on simule un "live" en rechargeant périodiquement un instantané
-                // (snapshot JPEG) exposé par l'installation locale de l'utilisateur.
+                const PACK_SNAPSHOT_REFRESH_MS = 10000;
                 const refreshSnapshot = () => {
-                    const sep = pack.stream_url.includes('?') ? '&' : '?';
-                    img.src = `${pack.stream_url}${sep}t=${Date.now()}`;
+                    const sep = streamUrl.includes('?') ? '&' : '?';
+                    img.src = `${streamUrl}${sep}t=${Date.now()}`;
                 };
                 refreshSnapshot();
-                packVideoInterval = setInterval(refreshSnapshot, 1500);
+                packVideoInterval = setInterval(refreshSnapshot, PACK_SNAPSHOT_REFRESH_MS);
             } else {
-                img.classList.add('hidden');
                 placeholder.classList.remove('hidden');
             }
 
@@ -1778,12 +1850,14 @@
         }
 
         async function savePackCamera(packId) {
-            const streamUrl = document.getElementById(`pack-stream-url-${packId}`).value.trim();
-            const controlUrl = document.getElementById(`pack-control-url-${packId}`).value.trim();
+            const cameraIp = document.getElementById(`pack-camera-ip-${packId}`).value.trim();
+            const camUser = document.getElementById(`pack-cam-user-${packId}`).value.trim();
+            const camPass = document.getElementById(`pack-cam-pass-${packId}`).value.trim();
+            const rtspPath = document.getElementById(`pack-rtsp-path-${packId}`).value;
             try {
-                await api(`/admin/packs/${packId}`, { method: 'PATCH', body: JSON.stringify({ streamUrl, controlUrl }) });
+                await api(`/admin/packs/${packId}`, { method: 'PATCH', body: JSON.stringify({ cameraIp, camUser, camPass, rtspPath }) });
                 await renderAdminPacks();
-                showToast('Paramètres caméra enregistrés.', 'success');
+                showToast('Paramètres caméra enregistrés. Le relais du NAS les récupérera automatiquement.', 'success');
             } catch (e) {
                 showToast(e.data?.error || "Erreur lors de l'enregistrement.", 'error');
             }
@@ -1816,8 +1890,8 @@
             }
 
             container.innerHTML = cachedPacks.map(pack => {
-                const hasStream = Boolean(pack.stream_url);
-                const hasControl = Boolean(pack.control_url);
+                const hasStream = Boolean(pack.streamUrl);
+                const hasControl = Boolean(pack.controlUrl);
                 return `
                 <div class="glass-panel rounded-xl p-3.5 space-y-2.5 border border-slate-700/70">
                     <div class="flex items-center justify-between">
@@ -1845,19 +1919,35 @@
                     </div>
 
                     <div id="pack-camera-edit-${pack.id}" class="hidden space-y-2 pt-1 border-t border-slate-800/80">
+                        <p class="text-[10px] text-slate-500">Renseignez juste les identifiants de la caméra : le relais sur le NAS récupère ces informations tout seul, aucune autre manipulation n'est nécessaire.</p>
                         <div>
-                            <label class="block text-[11px] text-slate-400 mb-1">URL du flux vidéo (snapshot JPEG rafraîchi)</label>
-                            <input type="text" id="pack-stream-url-${pack.id}" value="${escapeHtml(pack.stream_url || '')}" placeholder="Ex: https://mon-nas.ddns.net/camera1/snapshot.jpg"
+                            <label class="block text-[11px] text-slate-400 mb-1">IP locale de la caméra</label>
+                            <input type="text" id="pack-camera-ip-${pack.id}" value="${escapeHtml(pack.cameraIp || '')}" placeholder="Ex: 192.168.50.150"
                                 class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-mono text-white focus:outline-none focus:border-cyan-500">
                         </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Utilisateur caméra</label>
+                                <input type="text" id="pack-cam-user-${pack.id}" value="${escapeHtml(pack.camUser || '')}" placeholder="Compte caméra Tapo"
+                                    class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-mono text-white focus:outline-none focus:border-cyan-500">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-400 mb-1">Mot de passe caméra</label>
+                                <input type="password" id="pack-cam-pass-${pack.id}" value="${escapeHtml(pack.camPass || '')}" placeholder="••••••••"
+                                    class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-mono text-white focus:outline-none focus:border-cyan-500">
+                            </div>
+                        </div>
                         <div>
-                            <label class="block text-[11px] text-slate-400 mb-1">URL de contrôle caméra (relais local, jamais exposée aux utilisateurs)</label>
-                            <input type="text" id="pack-control-url-${pack.id}" value="${escapeHtml(pack.control_url || '')}" placeholder="Ex: https://mon-nas.ddns.net/camera1/move"
-                                class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] font-mono text-white focus:outline-none focus:border-cyan-500">
+                            <label class="block text-[11px] text-slate-400 mb-1">Qualité du flux</label>
+                            <select id="pack-rtsp-path-${pack.id}" class="w-full px-2.5 py-2 bg-slate-950 border border-slate-700 rounded-lg text-[11px] text-white focus:outline-none focus:border-cyan-500">
+                                <option value="stream2" ${(pack.rtspPath || 'stream2') === 'stream2' ? 'selected' : ''}>Basse résolution (conseillé, plus fluide)</option>
+                                <option value="stream1" ${pack.rtspPath === 'stream1' ? 'selected' : ''}>Haute définition</option>
+                            </select>
                         </div>
                         <button type="button" onclick="savePackCamera('${pack.id}')" class="w-full py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-semibold">
                             Enregistrer les paramètres caméra
                         </button>
+                        ${pack.cameraIp ? `<p class="text-[10px] text-slate-500 break-all">Flux calculé : <span class="font-mono text-slate-400">${escapeHtml(pack.streamUrl || '(en attente du relais / RELAY_BASE_URL)')}</span></p>` : ''}
                     </div>
 
                     <div class="pt-1 border-t border-slate-800/80">
